@@ -4,10 +4,7 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { NavigationEnd, Router } from "@angular/router";
 import { filter } from "rxjs";
 
-// Existing CloudFront front door supplies trusted geography and the private
-// origin header; never put the Lambda origin secret in client code.
-export const PAGE_VIEW_ENDPOINT =
-  "https://d10qhbfu5fjd8s.cloudfront.net/gb-portfolio/get-content";
+export const PAGE_VIEW_ENDPOINT = "https://api.gopalcbala.me/api/visits";
 export const VISIT_STORAGE_KEY = "self-made-dev.visit.v1";
 const IDLE_MS = 30 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,11 +21,9 @@ export class PageViewsService {
   start(): void {
     const win = this.document.defaultView;
     if (this.started || !win || win.top !== win.self) return;
-    const hostname = win.location.hostname.toLowerCase().replace(/\.$/, "");
-    // Local authoring must not create visits, session IDs or collector requests.
-    if (hostname === "localhost" || hostname.endsWith(".localhost") ||
-      /^127(?:\.\d{1,3}){3}$/.test(hostname) ||
-      hostname === "[::1]" || hostname === "::1" || hostname === "0.0.0.0") return;
+    // Only count top-level visits to the deployed portfolio.
+    if (win.location.origin !== "https://gopalcb.github.io" ||
+        win.navigator.doNotTrack === "1" || Reflect.get(win.navigator, "globalPrivacyControl") === true) return;
     this.started = true;
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -52,10 +47,12 @@ export class PageViewsService {
         mode: "cors",
         credentials: "omit",
         keepalive: true,
+        referrerPolicy: "no-referrer",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          // Separators are JSON body data, not a URL fragment.
-          page_path: `${path.slice(0, 512)}#${session}#${crypto.randomUUID()}`,
+          path: path.slice(0, 512),
+          session_id: session,
+          event_id: crypto.randomUUID(),
         }),
       }).catch(() => undefined);
     } catch {
