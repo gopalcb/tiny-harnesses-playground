@@ -331,12 +331,14 @@ class CanvasRun:
         dance_reply = None
 
         @function_tool
-        async def remix_dance(score: str, reply: str) -> str:
+        async def remix_dance(score: str, reply: str | None = None) -> str:
             """After preview_motion retrieves the chart, write BPM STEPS MELODY TONE and a short reply for verified playback."""
             nonlocal dance_reply
             report = await self.remix(score)
-            if not self.failure and (self.motion_plan or {}).get("dance"):
-                dance_reply = reply.strip()
+            dance = (self.motion_plan or {}).get("dance")
+            if not self.failure and dance:
+                # Local models sometimes supply the score without a caption.
+                dance_reply = (reply or "").strip() or f"Here’s Afterglow at {dance['bpm']} BPM."
             return report
 
         @function_tool

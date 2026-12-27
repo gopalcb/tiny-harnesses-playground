@@ -155,6 +155,24 @@ def test_model_dance_retrieval_and_reply_only_after_validation(client, monkeypat
     assert result["motion"]["loop"] and "canvas" not in result
 
 
+@pytest.mark.parametrize("caption", [{}, {"reply": "  "}, {"reply": None}])
+def test_dance_score_without_caption_finishes_after_verification(client, monkeypatch, caption):
+    calls = iter([
+        ("preview_motion", {"moves": "dance"}),
+        ("remix_dance", {"score": "120 PWBLPPPW 10122 chime", **caption}),
+    ])
+
+    async def generate(self, request, **kwargs):
+        return completion(request, call=next(calls))
+
+    monkeypatch.setattr(app, "chat", Chat())
+    monkeypatch.setattr(httpx.AsyncClient, "send", generate)
+    result = client.post("/api/chat", json={"message": "dance"}).json()
+    assert result["tools"] == ["preview_motion", "remix_dance"]
+    assert result["motion"]["dance"]["bpm"] == 120
+    assert result["reply"] == "Here’s Afterglow at 120 BPM."
+
+
 def test_open_question_reaches_local_model(client, monkeypatch):
     history = [{"role": "user", "content": "I'm learning Python."}]
     message = "How do I run a script?"
