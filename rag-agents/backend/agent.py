@@ -11,7 +11,9 @@ from agent_configs import MODEL_TIMEOUT_SECONDS
 
 from .agent_wrapper import (
     INVENTORY,
+    SHELL,
     TOOL_NAME,
+    TOOL_STATUS,
     RetrievalContext,
     allow_tool,
     create_router,
@@ -20,6 +22,7 @@ from .agent_wrapper import (
 from .chat import NO_EVIDENCE, Chat, event
 from .guards import validate_prompt
 from .index import Index
+from .trace import shell_result, tool_start
 
 logger = logging.getLogger("custom_llm.rag")
 
@@ -45,6 +48,8 @@ class RagAgent:
     async def _events(self, context, history):
         start = perf_counter()
         stage = "routing"
+        pending = {}
+        calls = 0
         try:
             yield event(status="Checking your question…")
             message = json.dumps(
@@ -62,7 +67,7 @@ class RagAgent:
                 ) as run,
             ):
                 async for item in run.stream_events():
-                    if item.type == "raw_response_event" and stage == "routing":
+                    if item.type == "raw_response_event" and not pending:
                         # Only public assistant text, never reasoning or tool arguments.
                         if item.data.type == "response.output_text.delta":
                             token = item.data.delta
@@ -71,28 +76,43 @@ class RagAgent:
                     elif (
                         item.type == "run_item_stream_event"
                         and item.name == "tool_called"
-                        and item.item.raw_item.name in {TOOL_NAME, INVENTORY}
-                        and stage == "routing"
+                        and item.item.raw_item.name in TOOL_STATUS
                     ):
-                        stage = item.item.raw_item.name
+                        raw = item.item.raw_item
+                        stage = raw.name
+                        calls += 1
+                        started = tool_start(context, raw, calls, round((perf_counter() - start) * 1000))
+                        pending[getattr(raw, "call_id", None)] = started
                         has_text = False
-                        yield event(
-                            status="Checking uploaded files…"
-                            if stage == INVENTORY
-                            else "Searching and reranking passages…"
-                        )
-                        yield event(tool=context.tool_details("running", stage))
+                        yield event(status=TOOL_STATUS[stage])
+                        yield event(tool=started)
                     elif (
                         item.type == "run_item_stream_event"
-                        and stage == INVENTORY
                         and item.item.type == "tool_call_output_item"
-                        and context.catalog is not None
+                        and item.item.call_id in pending
                     ):
-                        yield event(tool=context.tool_details("completed", INVENTORY))
-                        stage = "routing"
-                        yield event(status="Writing the answer…")
+                        started = pending[item.item.call_id]
+                        name = started["name"]
+                        if name == TOOL_NAME:
+                            # Search completes when the SDK stops at rag_retrieval.
+                            continue
+                        if name == SHELL:
+                            result = shell_result(item.item.output)
+                            if "document" in result:
+                                logger.info("Shell embedded document (chunks=%d)", result["document"]["chunks"])
+                        else:
+                            result = context.tool_details("completed", name)
+                        yield event(tool={**started, **result})
+                        del pending[item.item.call_id]
+                        if not pending:
+                            stage = "routing"
+                            yield event(status="Writing the answer…")
             if context.called:
-                yield event(tool=context.tool_details("completed"))
+                for started in pending.values():
+                    if started["name"] == TOOL_NAME:
+                        yield event(tool={**started, **context.tool_details("completed")})
+                pending.clear()
+                stage = "generation"
                 if context.catalog is not None:
                     count = context.catalog["count"]
                     summary = f"You uploaded {count} document{'s' if count != 1 else ''} in this session."
@@ -128,17 +148,18 @@ class RagAgent:
                             yield frame
         except Exception as exc:  # noqa: BLE001 - never relay private provider errors.
             logger.warning("RAG %s failed (%s)", stage, type(exc).__name__)
-            if stage in {INVENTORY, TOOL_NAME}:
-                yield event(tool=context.tool_details("failed", stage))
-            yield event(
-                error=(
-                    "Could not check the uploaded files. Please retry."
-                    if stage == INVENTORY
-                    else "Search failed. Check the embedding and reranking models and retry."
-                    if stage == TOOL_NAME
-                    else "The chat model is unavailable or the connection was interrupted. Check the model server and retry."
-                )
-            )
+            messages = {
+                INVENTORY: "Could not check the uploaded files. Please retry.",
+                TOOL_NAME: "Search failed. Check the embedding and reranking models and retry.",
+                SHELL: "The project action failed. Check the service and retry.",
+            }
+            for started in pending.values():
+                name = started["name"]
+                details = {} if name == SHELL else context.tool_details("failed", name)
+                yield event(tool={**started, **details, "state": "failed", "error": messages[name]})
+            yield event(error=messages.get(
+                stage, "The chat model is unavailable or the connection was interrupted. Check the model server and retry."
+            ))
         finally:
             logger.info(
                 "Chat stream closed (elapsed_ms=%.1f)", (perf_counter() - start) * 1000

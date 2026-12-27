@@ -1,6 +1,6 @@
 name: Document assistant
-workspace_dir: ../data
-max_turns: 2
+workspace_dir: ../..
+max_turns: 12
 model_settings:
   temperature: 0
   max_tokens: 1024

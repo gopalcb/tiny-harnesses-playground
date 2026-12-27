@@ -16,10 +16,23 @@ export interface Source {
 interface ToolStatus {
   state: "running" | "completed" | "failed" | "stopped";
   durationMs?: number;
+  elapsedMs?: number;
+  call?: number;
+  error?: string;
 }
 
 export type ToolCall = ToolStatus & ({
+  name: "shell";
+  command?: string;
+  commandTruncated?: boolean;
+  output?: string;
+  truncated?: boolean;
+  written?: string;
+  removed?: string;
+  document?: RagDocument;
+} | {
   name: "document_inventory";
+  operation?: "list" | "details" | "count";
   count?: number;
   files?: string[];
 } | {
@@ -91,7 +104,7 @@ export async function getModelStatus(signal: AbortSignal): Promise<{
 }
 
 export async function listDocuments(signal: AbortSignal): Promise<RagDocument[]> {
-  const response = await request(documentsUrl, { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) });
+  const response = await request(documentsUrl, { cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) });
   const { documents } = await response.json();
   if (!Array.isArray(documents)) throw new Error(offline);
   return documents;
@@ -164,7 +177,11 @@ export async function streamAnswer(
             (tool.state !== "completed" || (Array.isArray(tool.files) && tool.count === tool.files.length));
           const retrieval = tool.name === "rag_retrieval" && Array.isArray(tool.queries) &&
             (tool.state !== "completed" || Array.isArray(tool.results));
-          if (inventory || retrieval) {
+          const shell = tool.name === "shell" &&
+            (tool.document === undefined || (typeof tool.document?.id === "string" &&
+              typeof tool.document.name === "string" && Number.isInteger(tool.document.size) &&
+              Number.isInteger(tool.document.chunks) && ["semantic", "fixed"].includes(tool.document.chunking)));
+          if (inventory || retrieval || shell) {
             if (tool.state === "running") hasAnswer = false;
             onUpdate({ tool });
           }

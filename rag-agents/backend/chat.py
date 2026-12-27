@@ -21,6 +21,11 @@ if not all((ROUTING, GROUND, INCLUSION)):
         "system_instructions.md needs tool selection, document assistant and inclusion sections."
     )
 
+# Only the tool-using router needs the repository guide. Read the trusted copy,
+# never a session draft that happens to have the same name.
+PROJECT_MAP = Path(__file__).resolve().parents[2] / "PROJECT_MAP.md"
+ROUTING += "\n\n" + PROJECT_MAP.read_text(encoding="utf-8").strip()
+
 NO_EVIDENCE = (
     "I couldn't find evidence for that in your uploaded documents. "
     "Try asking about a specific section or upload a document that covers the topic."

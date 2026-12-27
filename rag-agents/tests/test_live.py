@@ -88,3 +88,19 @@ def test_neural_search_and_grounded_chat(tmp_path, monkeypatch):
         assert "Paris" in "".join(frame.get("token", "") for frame in frames), frames
         assert not any("tool" in frame or "error" in frame for frame in frames)
         assert frames[-1] == {"sources": []}
+
+        generated = client.post(
+            "/api/rag/chat",
+            json={"question": "Generate a sample Markdown travel policy named travel.md and upload it yourself."},
+        )
+        actions = [
+            json.loads(line[6:]) for line in generated.text.splitlines()
+            if line.startswith("data: {")
+        ]
+        assert not any("error" in frame for frame in actions), actions
+        assert any(
+            frame.get("tool", {}).get("name") == "shell"
+            and frame["tool"].get("document", {}).get("name") == "travel.md"
+            for frame in actions
+        ), actions
+        assert "travel.md" in {doc["name"] for doc in client.get(url).json()["documents"]}

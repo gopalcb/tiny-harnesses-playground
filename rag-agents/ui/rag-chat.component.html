@@ -43,7 +43,11 @@
     </div>
 
     <div class="library">
-      <h3>Embedded documents <span>{{ documents().length }}</span></h3>
+      <div class="library-heading">
+        <h3>Embedded documents <span>{{ documents().length }}</span></h3>
+        <button woButton aria-label="Refresh documents" title="Refresh documents"
+          [disabled]="busy()" (click)="load()"><wo-icon name="refresh" /></button>
+      </div>
       @if (offline()) {
         <div class="offline" role="alert">
           <span>{{ offline() }}</span>
@@ -83,56 +87,109 @@
         <article>
           <p class="question"><span class="sr-only">You asked </span>{{ turn.question }}</p>
           <strong class="agent"><wo-icon name="agents" /> Agent</strong>
-          @for (tool of turn.tools; track $index) {
-            <details class="tool-call" [attr.data-state]="tool.state">
+          @if (turn.tools.length) {
+            <details class="workflows" open>
               <summary>
-                <wo-icon name="search" />
-                <span class="sr-only">Tool call </span>
-                <code>{{ tool.name }}</code>
-                <span class="tool-outcome">
-                  @switch (tool.state) {
-                    @case ("running") { {{ tool.name === "document_inventory" ? "Checking files…" : "Searching…" }} }
-                    @case ("failed") { Failed }
-                    @case ("stopped") { Stopped }
-                    @case ("completed") {
-                      <wo-icon name="check" />
-                      @if (tool.name === 'document_inventory') {
-                        {{ tool.count }} {{ tool.count === 1 ? 'file' : 'files' }}
-                      } @else {
-                        {{ tool.results?.length }} {{ tool.results?.length === 1 ? 'passage' : 'passages' }}
-                      }
-                    }
-                  }
-                  @if (tool.durationMs != null) { · {{ duration(tool.durationMs) }} }
-                </span>
-                <wo-icon class="tool-chevron" name="moreDown" />
+                Workflows
+                <span>{{ turn.tools.length }} {{ turn.tools.length === 1 ? 'tool call' : 'tool calls' }} · {{ duration(turn.elapsedMs()) }}</span>
               </summary>
-              <dl>
-                @if (tool.name === 'document_inventory') {
-                  <dt>Current session</dt>
-                  <dd>
-                    @if (tool.files; as files) {
-                      @for (file of files; track $index) { <div>{{ file }}</div> }
-                      @empty { No uploaded files }
-                    } @else { Document inventory }
-                  </dd>
-                } @else {
-                  @for (query of tool.queries; track $index) {
-                    <dt>{{ $first ? 'Search query' : 'Original query' }}</dt>
-                    <dd>{{ query }}</dd>
-                  }
-                  <dt>Limits</dt>
-                  <dd>Retrieve up to {{ tool.topK }} chunks · Rerank to {{ tool.topN }} passages</dd>
-                  @if (tool.results; as results) {
-                    <dt>Returned</dt>
-                    <dd>
-                      @for (match of results; track match.id) {
-                        <div><span>[{{ match.id }}]</span> {{ match.name }} · Chunk {{ match.chunk }}</div>
-                      } @empty { No matching passages }
-                    </dd>
-                  }
+              <ol>
+                @for (tool of turn.tools; track $index) {
+                  <li>
+                    <details #call class="tool-call" [attr.data-state]="tool.state" (toggle)="onToolToggle(call.open)">
+                      <summary>
+                        @if (tool.elapsedMs != null) {
+                          <time [attr.datetime]="'PT' + (tool.elapsedMs / 1000) + 'S'">{{ duration(tool.elapsedMs) }}</time>
+                        }
+                        <span class="sr-only">Tool call </span>
+                        <code>{{ tool.name }}</code>
+                        <span class="tool-outcome">
+                          @switch (tool.state) {
+                            @case ("running") {
+                              @switch (tool.name) {
+                                @case ("document_inventory") { Checking files… }
+                                @case ("rag_retrieval") { Searching… }
+                                @case ("shell") { Working… }
+                              }
+                            }
+                            @case ("failed") { Failed }
+                            @case ("stopped") { Stopped }
+                            @case ("completed") {
+                              <wo-icon name="check" />
+                              @if (tool.name === 'document_inventory') {
+                                {{ tool.count }} {{ tool.count === 1 ? 'file' : 'files' }}
+                              } @else if (tool.name === 'rag_retrieval') {
+                                {{ tool.results?.length }} {{ tool.results?.length === 1 ? 'passage' : 'passages' }}
+                              } @else if (tool.document) {
+                                Embedded
+                              } @else {
+                                Done
+                              }
+                            }
+                          }
+                          @if (tool.durationMs != null) { · {{ duration(tool.durationMs) }} }
+                        </span>
+                        <wo-icon class="tool-chevron" name="moreDown" />
+                      </summary>
+                      <dl>
+                        @if (tool.name === 'document_inventory') {
+                          @if (tool.operation) {
+                            <dt>Operation</dt>
+                            <dd><pre tabindex="0">{{ tool.operation }}</pre></dd>
+                          }
+                          <dt>Current session</dt>
+                          <dd>
+                            @if (tool.files; as files) {
+                              <pre tabindex="0">{{ files.join('\n') || 'No uploaded files' }}</pre>
+                            } @else { Document inventory }
+                          </dd>
+                        } @else if (tool.name === 'rag_retrieval') {
+                          @for (query of tool.queries; track $index) {
+                            <dt>{{ $first ? 'Search query' : 'Original query' }}</dt>
+                            <dd><pre tabindex="0">{{ query }}</pre></dd>
+                          }
+                          <dt>Limits</dt>
+                          <dd>Retrieve up to {{ tool.topK }} chunks · Rerank to {{ tool.topN }} passages</dd>
+                          @if (tool.results; as results) {
+                            <dt>Returned</dt>
+                            <dd>
+                              <pre tabindex="0">@for (match of results; track match.id) {<span>[{{ match.id }}]</span> {{ match.name }} · Chunk {{ match.chunk }}{{ $last ? '' : '\n' }}} @empty {No matching passages}</pre>
+                            </dd>
+                          }
+                        } @else {
+                          @if (tool.command) {
+                            <dt>{{ tool.commandTruncated ? "Command truncated" : "Command" }}</dt>
+                            <dd><pre tabindex="0">{{ tool.command }}</pre></dd>
+                          } @else if (!tool.document && !tool.written && !tool.removed && !tool.error && tool.output == null) {
+                            <dt>Command</dt>
+                            <dd>Command unavailable</dd>
+                          }
+                          @if (tool.output != null) {
+                            <dt>Output</dt>
+                            <dd><pre tabindex="0">{{ tool.output || 'No output' }}</pre></dd>
+                          }
+                          @if (tool.truncated) {
+                            <dt>Note</dt>
+                            <dd>Output truncated</dd>
+                          }
+                          @if (tool.written || tool.removed) {
+                            <dt>File</dt>
+                            <dd>{{ tool.written ? 'Saved draft ' + tool.written : 'Removed draft ' + tool.removed }}</dd>
+                          }
+                          @if (tool.document; as doc) {
+                            <dt>rag embed</dt>
+                            <dd><code>Index.add</code> · {{ doc.name }} · {{ size(doc.size) }} · {{ doc.chunks }} {{ doc.chunks === 1 ? 'chunk' : 'chunks' }} · {{ doc.chunking === 'semantic' ? 'Semantic' : 'Fixed-size' }}</dd>
+                          }
+                        }
+                        @if (tool.error) {
+                          <dt>Error</dt>
+                          <dd><pre class="failure" tabindex="0">{{ tool.error }}</pre></dd>
+                        }
+                      </dl>
+                    </details>
+                  </li>
                 }
-              </dl>
+              </ol>
             </details>
           }
           @if (turn.answer) {
@@ -174,7 +231,7 @@
           @if (ready()) {
             <p>Chat normally or ask about your files. Open Sources to check document answers.</p>
           } @else {
-            <p>Chat about any topic or embed a file. Reloading starts a new session.</p>
+            <p>Try “Create and embed a sample travel guide” or ask about the RAG project. Reloading starts a new session.</p>
           }
         </div>
       }

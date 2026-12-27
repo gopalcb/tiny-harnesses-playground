@@ -69,7 +69,10 @@ def provider():
                 self.end_headers()
                 route = self.server.route
                 tool = self.server.tool
-                if body["messages"][-1]["role"] == "tool":
+                arguments = None
+                if self.server.actions:
+                    tool, arguments = self.server.actions.pop(0)
+                elif body["messages"][-1]["role"] == "tool":
                     if self.server.combined:
                         tool = "rag_retrieval"
                     else:
@@ -93,9 +96,11 @@ def provider():
                                 "function": {
                                     "name": tool,
                                     "arguments": json.dumps(
-                                        {"operation": self.server.operation}
-                                        if tool == "document_inventory"
-                                        else {"query": self.server.query}
+                                        arguments or (
+                                            {"operation": self.server.operation}
+                                            if tool == "document_inventory"
+                                            else {"query": self.server.query}
+                                        )
                                     ),
                                 },
                             }
@@ -148,6 +153,7 @@ def client(tmp_path, provider, monkeypatch):
     provider.combined = False
     provider.route = None
     provider.tool = "rag_retrieval"
+    provider.actions = []
     provider.probes = []
     provider.health = "ok"
     provider.models = []
@@ -360,7 +366,10 @@ def test_end_to_end(client, provider):
     running, completed = [frame["tool"] for frame in frames if "tool" in frame]
     assert running["state"] == "running" and "results" not in running
     assert completed["durationMs"] >= 0
+    assert running["elapsedMs"] >= 0
     assert completed == {
+        "call": 1,
+        "elapsedMs": running["elapsedMs"],
         "name": "rag_retrieval",
         "state": "completed",
         "queries": [provider.query, "When does it open?"],
@@ -387,6 +396,7 @@ def test_end_to_end(client, provider):
     assert [tool["function"]["name"] for tool in router["tools"]] == [
         "rag_retrieval",
         "document_inventory",
+        "shell",
     ]
     schema = router["tools"][0]["function"]["parameters"]
     assert list(schema["properties"]) == ["query"]
@@ -756,6 +766,47 @@ def test_inventory_scope_and_lifecycle(client, provider, tmp_path):
     assert "Document embedded" in log and original not in log and "notes.md" not in log
 
 
+def test_project_actions_and_embedding(client, provider):
+    provider.actions = [
+        ("shell", {"command": "ls rag-agents/backend"}),
+        ("shell", {"command": "echo 'Meet the shuttle at Bay 714.' > guide.md"}),
+        ("shell", {"command": "rag embed guide.md"}),
+        ("shell", {"command": "echo 'Shuttles run at noon.' > times.txt && rag embed times.txt"}),
+        ("document_inventory", {"operation": "list"}),
+    ]
+    response = client.post(CHAT, json={"question": "Create and embed two sample files and list them."})
+    frames = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: {")]
+    assert not any("error" in f for f in frames)
+    tools = [f["tool"] for f in frames if "tool" in f]
+    assert [t["state"] for t in tools] == ["running", "completed"] * 5
+    assert provider.requests[0]["tool_choice"] == {"type": "function", "function": {"name": "shell"}}
+    assert "gopalcb.github.io-local" in provider.requests[0]["messages"][0]["content"]
+    assert "rag embed shuttle.md" in provider.requests[0]["messages"][0]["content"]
+    assert [tool["name"] for tool in tools[::2]] == ["shell"] * 4 + ["document_inventory"]
+    assert "index.py" in provider.requests[1]["messages"][-1]["content"]
+    assert tools[0]["command"] == tools[1]["command"] == "ls rag-agents/backend"
+    assert "index.py" in tools[1]["output"] and not tools[1]["truncated"]
+    assert "Bay 714" in tools[3]["command"]
+    assert tools[5]["command"] == "rag embed guide.md"
+    assert tools[-1]["operation"] == "list"
+    assert [t["call"] for t in tools] == [1, 1, 2, 2, 3, 3, 4, 4, 5, 5]
+    assert client.headers[HEADER] not in response.text
+    assert tools[3]["written"] == "guide.md"
+    assert tools[-1]["files"] == ["guide.md", "times.txt"]
+    docs = client.get(DOCS).json()["documents"]
+    assert sorted(docs, key=lambda doc: doc["name"]) == [tools[5]["document"], tools[7]["document"]]
+    index = client.app.state.index
+    key = index.files.resolve(client.headers[HEADER])
+    manual = client.post(DOCS, files={"file": ("guide.md", b"Meet the shuttle at Bay 714.\n")})
+    assert manual.json()["document"] == tools[5]["document"]
+    assert "714" in index.search(key, ["shuttle bay"], 25, 5)[0]["text"]
+    client.headers[HEADER] = client.post(SESSION).json()["sessionId"]
+    assert client.get(DOCS).json()["documents"] == []
+    provider.actions = [("shell", {"command": "rag embed guide.md"})]
+    assert any(f.get("tool", {}).get("state") == "failed" for f in ask(client))
+    assert client.get(DOCS).json()["documents"] == []
+
+
 def test_inventory_then_search(client, provider):
     upload(client)
     provider.tool = "document_inventory"
@@ -797,3 +848,14 @@ def test_quiet_model_survives_keepalive_and_stops_on_disconnect(monkeypatch):
         assert stopped.is_set()
 
     asyncio.run(check())
+
+
+def test_shell_trace_redacts_credentials_and_omits_extra_arguments(client, provider):
+    provider.actions = [("shell", {
+        "command": "echo 'password=not-for-display Bearer fake-secret <think>hidden</think>'",
+    })]
+    frames = ask(client)
+    tools = [frame["tool"] for frame in frames if "tool" in frame]
+    assert tools[-1]["state"] == "completed"
+    assert "[redacted]" in tools[0]["command"] and "[redacted]" in tools[-1]["output"]
+    assert all(word not in str(tools) for word in ["fake-secret", "not-for-display", "hidden"])

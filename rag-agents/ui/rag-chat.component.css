@@ -35,7 +35,7 @@ section {
   background: var(--paper);
 }
 
-header, .actions, .offline, .recovery, li, .agent, h2, h3 {
+header, .actions, .offline, .recovery, .library-heading, .library li, .agent, h2, h3 {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -102,7 +102,7 @@ header h2 small {
   overflow: hidden;
 }
 .dropzone u { color: var(--wo-primary); text-underline-offset: 3px; }
-.dropzone span, .feedback, .intake p, li span, .no-files, .library p {
+.dropzone span, .feedback, .intake p, .library li span, .no-files, .library p {
   display: block;
   font-size: 12px;
   color: var(--muted);
@@ -113,14 +113,15 @@ header h2 small {
 .feedback { min-height: 20px; margin-top: 8px; max-height: 64px; overflow: auto; }
 .feedback progress { accent-color: var(--wo-primary); width: 60px; margin-right: 8px; }
 .library { display: flex; flex-direction: column; min-height: 0; padding: 8px var(--inset) var(--inset); }
-.library h3 { font-size: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.library-heading { justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.library h3 { font-size: 12px; }
 .library h3 span { color: var(--wo-primary); font: 12px 'Roboto Mono', monospace; }
 ul { padding: 0; margin: 0; overflow: auto; }
-li, .offline, .library p { padding: 16px 4px; }
-li + li { border-top: 1px solid var(--line); }
-li strong { font-weight: 500; }
-li > wo-icon { color: var(--blue); }
-li button { margin-left: auto; }
+.library li, .offline, .library p { padding: 16px 4px; }
+.library li + li { border-top: 1px solid var(--line); }
+.library li strong { font-weight: 500; }
+.library li > wo-icon { color: var(--blue); }
+.library li button { margin-left: auto; }
 .transcript { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; padding: var(--inset); }
 :host .transcript:focus-visible { outline-offset: -3px; }
 .welcome { margin: auto; max-width: 300px; text-align: center; }
@@ -145,8 +146,33 @@ article .question {
 .waiting, details { color: var(--muted); font-size: 13px; }
 details, .recovery { margin-top: 12px; }
 summary { cursor: pointer; width: fit-content; color: var(--rag-link); }
+.workflows { margin: 8px 0 12px; border-top: 1px solid var(--line); font-size: 12px; }
+.workflows > summary { width: auto; padding: 8px 0; font-weight: 500; color: var(--wo-primary); }
+.workflows > summary span { float: right; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.workflows > summary::after { content: ""; display: block; clear: both; }
+.workflows ol { list-style: none; padding: 0; margin: 4px 0 0; }
+.workflows li { position: relative; padding-left: 16px; }
+.workflows li:not(:last-child) { padding-bottom: 12px; }
+.workflows li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 16px;
+  bottom: -16px;
+  left: 3px;
+  border-left: 1px solid var(--line);
+}
+.workflows li::after {
+  content: "";
+  position: absolute;
+  top: 14px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+}
 .tool-call {
-  margin: 0 0 12px;
+  margin: 0;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--page);
@@ -162,7 +188,9 @@ summary { cursor: pointer; width: fit-content; color: var(--rag-link); }
 }
 .tool-call summary::-webkit-details-marker { display: none; }
 .tool-call summary:hover, .tool-call[open] summary { color: var(--ink); }
-.tool-call code { color: var(--rag-code-ink); font: 12px/1.5 monospace; }
+.tool-call time { color: var(--muted); font: 11px/1.5 monospace; }
+.tool-call code, .tool-call pre { font: 12px/1.5 monospace; }
+.tool-call code { color: var(--rag-code-ink); }
 .tool-outcome { margin-left: auto; gap: 5px; font-variant-numeric: tabular-nums; }
 .tool-outcome wo-icon { color: var(--wo-primary); }
 .tool-call[data-state="running"] .tool-outcome, .tool-call dd span { color: var(--rag-link); }
@@ -178,7 +206,12 @@ summary { cursor: pointer; width: fit-content; color: var(--rag-link); }
   line-height: 1.5;
 }
 .tool-call dd { margin: 0; color: var(--rag-copy); }
-.tool-call dd div + div { margin-top: 4px; }
+.tool-call pre {
+  margin: 0;
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow: auto;
+}
 blockquote { margin: 12px 0 0; padding-left: 12px; border-left: 2px solid var(--blue); }
 blockquote strong { display: block; margin-bottom: 4px; color: var(--ink); font-size: 12px; }
 .writing::after { content: ""; display: inline-block; background: var(--wo-primary); width: 2px; height: 1em; vertical-align: middle; }

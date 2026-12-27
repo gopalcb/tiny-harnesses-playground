@@ -1,6 +1,7 @@
-"""Bind each wrapped agent run to one session and its read-only CLI tools."""
+"""Bind each wrapped agent run to one session and its project and document tools."""
 
 import json
+import re
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
@@ -8,15 +9,24 @@ from time import perf_counter
 from typing import Literal
 
 from agents import Agent, function_tool
+from starlette.concurrency import run_in_threadpool
 
 from .chat import ROUTING, Chat
 from .index import Index
+from .ingestion import UploadError
+from .project import Project, ProjectError
 from .retrieval_cli import inventory, retrieve
 
 wrapper = import_module("agent-wrappers.openai-agent-wrapper.openai_wrapper")
 CONFIG = Path(__file__).resolve().parents[1] / "agent-wrappers/rag.yaml"
 TOOL_NAME = "rag_retrieval"
 INVENTORY = "document_inventory"
+SHELL = "shell"
+TOOL_STATUS = {
+    TOOL_NAME: "Searching and reranking passages…",
+    INVENTORY: "Checking uploaded files…",
+    SHELL: "Running a project command…",
+}
 
 
 @dataclass
@@ -63,7 +73,7 @@ class RetrievalContext:
 
 
 async def allow_tool(name: str, arguments: str) -> bool:
-    return name in {TOOL_NAME, INVENTORY}
+    return name in TOOL_STATUS
 
 
 def retrieval_tool(request: RetrievalContext):
@@ -117,13 +127,57 @@ def inventory_tool(request: RetrievalContext):
     return document_inventory
 
 
+def shell_tool(request: RetrievalContext):
+    @function_tool(name_override=SHELL, failure_error_function=None)
+    async def shell(command: str) -> str:
+        """Run a project shell command at gopalcb.github.io-local. To create and
+        upload a sample, use echo 'Sample text' > sample.md && rag embed sample.md.
+        To embed an existing file, use rag embed PATH. See PROJECT_MAP.md.
+        """
+        started = perf_counter()
+
+        def run():
+            return Project(request.index, request.workspace).shell(command)
+
+        try:
+            result = await run_in_threadpool(run)
+        except (UploadError, ProjectError) as exc:
+            result = {"error": str(exc)}
+        if "document" in result:
+            # An earlier inventory snapshot is no longer authoritative.
+            request.catalog = request.inventory_operation = None
+        return json.dumps(
+            {"name": SHELL, "durationMs": round((perf_counter() - started) * 1000), **result},
+            ensure_ascii=False,
+        )
+
+    return shell
+
+
+def wants_shell(question: str) -> bool:
+    """Require a first shell call for explicit document actions, leaving questions automatic."""
+    text = question.casefold()
+    if re.search(r"\b(no|not|never|without|don['’]t|how|why|explain)\b", text):
+        return False
+    return bool(
+        re.match(
+            r"^(?:(?:can|could|would|will) you )?(?:please )?"
+            r"(?:generate|create|write|make|upload|embed|index|use (?:the )?shell)\b",
+            text,
+        )
+        and re.search(r"\b(upload|embed|index|shell)\b", text)
+    )
+
+
 def create_router(chat: Chat, request: RetrievalContext) -> Agent:
     agent = wrapper.create_agent(
-        CONFIG, tools=[retrieval_tool(request), inventory_tool(request)]
+        CONFIG, tools=[retrieval_tool(request), inventory_tool(request), shell_tool(request)]
     )
-    agent._desktop_workspace = request.index.files.directory(request.workspace)
     # A callable keeps the desktop working-directory hint out of model inputs.
     agent.instructions = lambda ctx, agent: ROUTING
+    # The SDK resets tool choice after the first call so the model can finish.
+    if wants_shell(request.question):
+        agent.model_settings.tool_choice = SHELL
     agent.model = chat.model
     agent.model_settings.extra_body = chat.options.get("extra_body")
     agent.tool_use_behavior = {"stop_at_tool_names": [TOOL_NAME]}

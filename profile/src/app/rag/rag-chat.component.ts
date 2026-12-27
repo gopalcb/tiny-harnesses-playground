@@ -1,4 +1,4 @@
-import { Component, ElementRef, afterRenderEffect, computed, signal, viewChild } from "@angular/core";
+import { Component, ElementRef, type WritableSignal, afterRenderEffect, computed, signal, viewChild } from "@angular/core";
 import { WoButtonComponent } from "../../theme/controls";
 import { IconComponent } from "../components/icon/icon.component";
 import { RagAnswerPipe } from "./rag-answer.pipe";
@@ -20,6 +20,7 @@ interface Turn {
   answer: string;
   sources: Source[];
   tools: ToolCall[];
+  elapsedMs: WritableSignal<number>;
   status: string;
   error?: string;
   stopped?: boolean;
@@ -27,6 +28,19 @@ interface Turn {
 
 // Keep the transcript while the user visits another menu in this page.
 const pageTurns = signal<Turn[]>([]);
+
+function formatOutput(output: string): string {
+  // A status prefix such as [OK] can precede a JSON report.
+  for (const start of [output.search(/[\[{]/), output.indexOf("{")]) {
+    if (start < 0) continue;
+    try {
+      const formatted = JSON.stringify(JSON.parse(output.slice(start)), null, 2);
+      const prefix = output.slice(0, start).trimEnd();
+      return prefix ? prefix + "\n" + formatted : formatted;
+    } catch { /* Plain command output may also include braces. */ }
+  }
+  return output;
+}
 
 @Component({
   imports: [IconComponent, WoButtonComponent, RagAnswerPipe],
@@ -57,6 +71,7 @@ export class RagChatComponent {
   readonly composer = viewChild.required<ElementRef<HTMLTextAreaElement>>("composer");
   private readonly lifetime = new AbortController();
   private modelTimer?: number;
+  private documentVersion = 0;
   private checkingModel = false;
   private followAnswer = true;
 
@@ -94,16 +109,23 @@ export class RagChatComponent {
     }
   };
 
-  async load() {
+  async load(background = false) {
     if (this.busy()) return;
-    this.operation.set("loading");
-    this.offline.set("");
+    const version = ++this.documentVersion;
+    if (!background) {
+      this.operation.set("loading");
+      this.offline.set("");
+      this.problem.set("");
+    }
     try {
-      this.documents.set(await listDocuments(this.lifetime.signal));
+      const docs = await listDocuments(this.lifetime.signal);
+      if (version === this.documentVersion) this.documents.set(docs);
     } catch (error) {
-      this.offline.set(errorMessage(error));
+      if (version !== this.documentVersion || this.lifetime.signal.aborted) return;
+      if (background) this.problem.set("Couldn’t update the document list. Refresh documents to try again.");
+      else this.offline.set(errorMessage(error));
     } finally {
-      this.operation.set(null);
+      if (!background) this.operation.set(null);
     }
   }
 
@@ -142,14 +164,20 @@ export class RagChatComponent {
     this.notice.set("");
     try {
       const doc = await embedDocument(file, this.lifetime.signal);
-      this.documents.update(docs => [doc, ...docs.filter(d => d.id !== doc.id)]);
+      this.showDocument(doc);
       this.file.set(null);
-      this.notice.set(doc.name + " is ready for chat.");
     } catch (error) {
       this.problem.set(errorMessage(error));
     } finally {
       this.operation.set(null);
     }
+  }
+
+  private showDocument(doc: RagDocument) {
+    ++this.documentVersion;
+    this.problem.set("");
+    this.documents.update(docs => [doc, ...docs.filter(d => d.id !== doc.id)]);
+    this.notice.set(doc.name + " is ready for chat.");
   }
 
   async remove(doc: RagDocument) {
@@ -159,6 +187,7 @@ export class RagChatComponent {
     this.notice.set("");
     try {
       await deleteDocument(doc.id, this.lifetime.signal);
+      ++this.documentVersion;
       this.documents.update(docs => docs.filter(d => d.id !== doc.id));
       this.notice.set(doc.name + " was deleted.");
     } catch (error) {
@@ -170,6 +199,11 @@ export class RagChatComponent {
 
   onScroll(log: HTMLElement) {
     this.followAnswer = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+  }
+
+  onToolToggle(open: boolean) {
+    if (open) this.followAnswer = false;
+    else this.onScroll(this.transcript().nativeElement);
   }
 
   onKey(event: KeyboardEvent) {
@@ -191,8 +225,12 @@ export class RagChatComponent {
     if (!retry) this.draft.set("");
     this.followAnswer = true;
     this.composer().nativeElement.focus({ preventScroll: true });
-    const turn: Turn = { question, answer: "", sources: [], tools: [], status: "Checking your question…" };
+    const start = performance.now();
+    const elapsed = () => Math.round(performance.now() - start);
+    const turn: Turn = { question, answer: "", sources: [], tools: [], elapsedMs: signal(0), status: "Checking your question…" };
     const render = () => this.turns.set([...previous, { ...turn }]);
+    // Ticking the workflow clock must not retrigger transcript scrolling.
+    const timer = window.setInterval(() => turn.elapsedMs.set(elapsed()), 1000);
     render();
     try {
       await streamAnswer(question, history, stream.signal, update => {
@@ -200,11 +238,17 @@ export class RagChatComponent {
         else if ("status" in update) turn.status = update.status;
         else if ("tool" in update) {
           // Some models introduce a search before emitting the tool call.
-          if (update.tool.state === "running") turn.answer = "";
-          const previousTool = turn.tools.at(-1);
-          if (previousTool?.state === "running" && previousTool.name === update.tool.name) {
-            turn.tools[turn.tools.length - 1] = update.tool;
-          } else turn.tools.push(update.tool);
+          const tool = update.tool;
+          turn.elapsedMs.set(elapsed());
+          if (tool.name === "shell" && tool.output && !tool.truncated) tool.output = formatOutput(tool.output);
+          if (tool.state === "running") turn.answer = "";
+          if (tool.name === "shell" && tool.state === "completed" && tool.document) {
+            this.showDocument(tool.document);
+          }
+          const index = turn.tools.findIndex(t => t.call === tool.call && t.name === tool.name && t.state === "running");
+          const elapsedMs = tool.elapsedMs ?? turn.tools[index]?.elapsedMs ?? elapsed();
+          if (index >= 0) turn.tools[index] = { ...tool, elapsedMs };
+          else turn.tools.push({ ...tool, elapsedMs });
         }
         else turn.sources = update.sources;
         render();
@@ -216,13 +260,17 @@ export class RagChatComponent {
         void this.checkModel();
       }
     } finally {
-      const tool = turn.tools.at(-1);
-      if (tool?.state === "running") {
-        turn.tools[turn.tools.length - 1] = { ...tool, state: turn.stopped ? "stopped" : "failed" };
+      window.clearInterval(timer);
+      turn.elapsedMs.set(elapsed());
+      for (const tool of turn.tools) {
+        if (tool.state === "running") tool.state = turn.stopped ? "stopped" : "failed";
       }
-      this.stream.set(null);
       turn.status = "";
       render();
+      this.stream.set(null);
+      // A write can commit even if the stream drops before its receipt arrives.
+      // Reconcile with the current page session without clearing visible files.
+      if (!this.lifetime.signal.aborted) void this.load(true);
     }
   }
 }

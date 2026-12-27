@@ -50,7 +50,7 @@ class Index:
             self.files.sync(workspace, self.store.list(workspace))
             return True
 
-    def add(self, workspace: str, name: str, data: bytes) -> dict:
+    def add(self, workspace: str, name: str, data: bytes, *, replace: bool = True) -> dict:
         name = check_upload(name, data)
         doc_id = sha256(f"{workspace}\0{name}".encode()).hexdigest()
         digest = sha256(data).hexdigest()
@@ -63,6 +63,8 @@ class Index:
                 and previous.get("chunker", "fixed-v1") == self.embeddings.chunker
             ):
                 return document_info(previous)
+            if previous and not replace:
+                raise UploadError("That filename is already embedded. Choose a different name.")
             leaves = self.embeddings.chunks(name, data)
             if (
                 len(files) >= 32

@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 const build = new URL("../dist/profile/browser/", import.meta.url);
 const base = "/tiny-harnesses-playground/";
 const dom = new JSDOM(readFileSync(new URL("rag-agents/index.html", build), "utf8"), {
-  url: "http://localhost" + base,
+  url: "https://gopalcb.github.io" + base,
   runScripts: "outside-only",
   pretendToBeVisual: true,
 });
@@ -21,6 +21,9 @@ window.scrollTo = () => {};
 window.eval(document.querySelector("script:not([src])").textContent);
 const requests = [];
 const chatRequests = [];
+const documents = [
+  { id: "fixture", name: "handbook.md", chunks: 3, size: 1234, chunking: "semantic" },
+];
 let finishSearch;
 let modelStatus = "offline";
 const markdown = [
@@ -32,8 +35,10 @@ const markdown = [
 ].join("\n");
 globalThis.fetch = async (url, options) => {
   const path = new URL(url, location.href).pathname;
+  if (path === "/api/visits") return new Response(null, { status: 204 });
   requests.push(path);
   if (path === base + "content/workspace.json") return new Response(readFileSync(new URL("content/workspace.json", build)));
+  assert.equal(new URL(url, location.href).origin, "https://api.gopalcbala.me");
   if (path === "/api/rag/session") return Response.json({ sessionId: "c".repeat(64) });
   if (path === "/api/rag/model/status") return Response.json({ status: modelStatus, model: "Qwen3.5-9B-4bit" });
   assert.equal(options.headers.get("X-RAG-Session"), "c".repeat(64));
@@ -42,6 +47,25 @@ globalThis.fetch = async (url, options) => {
     const { question } = JSON.parse(options.body);
     const tokens = question === "Markdown" ? [markdown.slice(0, 21), markdown.slice(21)] : ["Answer to " + question];
     const frames = tokens.map(token => `data: ${JSON.stringify({ token })}\n\n`).join("");
+    if (question === "Embed without a receipt") {
+      documents.unshift({ id: "recovered", name: "recovered.md", chunks: 1, size: 42, chunking: "semantic" });
+    }
+    if (question === "Generate a sample") {
+      const doc = { id: "sample", name: "sample.md", chunks: 1, size: 120, chunking: "fixed" };
+      documents.unshift(doc);
+      const tools = [
+        { name: "shell", call: 1, state: "running" },
+        { name: "shell", call: 1, state: "completed", written: "sample.md", command: "echo text > sample.md" },
+        { name: "shell", call: 2, state: "running" },
+        { name: "shell", call: 2, state: "completed", output: '[OK] <img src=x>text {"ok":true}', command: "cat sample.md" },
+        { name: "shell", call: 3, state: "running" },
+        { name: "shell", call: 3, state: "completed", document: doc, command: "rag embed sample.md", durationMs: 56 },
+      ];
+      const events = tools.map(tool => "data: " + JSON.stringify({ tool }) + "\n\n").join("");
+      return new Response(events + frames + "data: [DONE]\n\n", {
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    }
     if (question === "File count") {
       const tool = { name: "document_inventory", state: "completed", count: 1, files: ["handbook.md"] };
       return new Response("data: " + JSON.stringify({tool}) + "\n\n" + frames + "data: [DONE]\n\n", {
@@ -72,9 +96,7 @@ globalThis.fetch = async (url, options) => {
       headers: { "Content-Type": "text/event-stream" },
     });
   }
-  if (path === "/api/rag/documents") return Response.json({ documents: [
-    { id: "fixture", name: "handbook.md", chunks: 3, size: 1234, chunking: "semantic" },
-  ] });
+  if (path === "/api/rag/documents") return Response.json({ documents });
   throw new Error("Unexpected request " + path);
 };
 
@@ -110,7 +132,7 @@ try {
   document.dispatchEvent(new Event("visibilitychange"));
   for (let attempt = 0; attempt < 50 && status.dataset.status !== "running"; attempt++) await wait(20);
   assert.equal(status.textContent, "Model running (Qwen3.5-9B-4bit)");
-  const composer = document.querySelector("textarea");
+  let composer = document.querySelector("textarea");
   const transcript = document.querySelector(".transcript");
   assert.equal(window.getComputedStyle(document.querySelector(".workspace")).paddingTop, "10px");
   function submit(question) {
@@ -135,15 +157,23 @@ try {
   for (let attempt = 0; attempt < 50 && !transcript.querySelector(".tool-call"); attempt++) await wait(20);
   const tool = transcript.querySelector(".tool-call");
   assert.equal(tool.dataset.state, "running");
+  assert.equal(document.querySelector('[aria-label="Refresh documents"]').disabled, true);
   const actionButtons = () => [...document.querySelectorAll(".actions button")];
   assert.deepEqual(actionButtons().map(b => b.textContent.trim()), ["Clear chat", "Stop"]);
   assert.equal(actionButtons()[0].disabled, true);
   assert.match(tool.textContent, /rag_retrieval/);
   tool.querySelector("summary").click();
   assert.equal(tool.open, true);
+  await wait(20);
+  Object.defineProperty(transcript, "scrollHeight", { configurable: true, value: 800 });
+  transcript.scrollTop = 123;
+  await wait(1050);
+  assert.equal(transcript.scrollTop, 123);
   finishSearch();
   for (let attempt = 0; attempt < 50 && !transcript.querySelector(".answer table"); attempt++) await wait(20);
   assert.equal(tool.dataset.state, "completed");
+  assert.equal(transcript.scrollTop, 123);
+  delete transcript.scrollHeight;
   assert.equal(tool.open, true);
   assert.equal(transcript.querySelectorAll(".tool-call").length, 1);
   assert.match(tool.querySelector("summary").textContent, /1 passage.*1\.3 s/);
@@ -180,12 +210,38 @@ try {
   assert.equal(document.querySelectorAll(".transcript article").length, 4);
   assert.equal(requests.filter(path => path === "/api/rag/session").length, 1);
   assert.deepEqual(actionButtons().map(b => b.textContent.trim()), ["Clear chat", "Send"]);
+  composer = document.querySelector("textarea");
+  submit("Generate a sample");
+  for (let attempt = 0; attempt < 50 && document.querySelectorAll(".library li strong").length < 2; attempt++) await wait(20);
+  assert.deepEqual([...document.querySelectorAll(".library li strong")].map(el => el.textContent.trim()), ["sample.md", "handbook.md"]);
+  const actions = document.querySelectorAll("article:last-child .tool-call");
+  assert.equal(actions.length, 3);
+  const workflow = document.querySelector("article:last-child .workflows");
+  assert.equal(workflow.open, true);
+  assert.match(workflow.querySelector("summary").textContent, /3 tool calls/);
+  assert.match(actions[0].textContent, /Saved draft sample.md/);
+  assert.match(actions[0].textContent, /echo text > sample.md/);
+  assert.match(actions[1].textContent, /<img src=x>text/);
+  assert.match(actions[1].textContent, /\n  "ok": true\n/);
+  assert.equal(actions[1].querySelector("img"), null);
+  assert.equal(actions[1].querySelector("pre").tabIndex, 0);
+  assert.match(actions[2].textContent, /Embedded.*56 ms/);
+  assert.match(actions[2].textContent, /rag embed sample.md/);
+  assert.match(actions[2].textContent, /sample.md · 120 B · 1 chunk · Fixed-size/);
+  submit("Embed without a receipt");
+  for (let attempt = 0; attempt < 50 && document.querySelectorAll(".library li strong").length < 3; attempt++) await wait(20);
+  assert.equal(document.querySelector(".library li strong")?.textContent, "recovered.md");
+  documents.shift();
+  document.querySelector('[aria-label="Refresh documents"]').click();
+  for (let attempt = 0; attempt < 50 && document.querySelector(".library li strong")?.textContent !== "sample.md"; attempt++) await wait(20);
+  assert.equal(document.querySelector(".library li strong")?.textContent, "sample.md");
+  assert.equal(requests.filter(path => path === "/api/rag/session").length, 1);
   actionButtons()[0].click();
   for (let attempt = 0; attempt < 50 && document.querySelector(".transcript article"); attempt++) await wait(20);
   assert.equal(document.querySelector(".transcript article"), null);
-  assert.equal(document.querySelector(".library li strong")?.textContent, "handbook.md");
+  assert.equal(document.querySelector(".library li strong")?.textContent, "sample.md");
   assert.deepEqual(actionButtons().map(b => b.textContent.trim()), ["Send"]);
-  console.log("RAG route, session across menus, inventory, model recovery, chat and Markdown passed.");
+  console.log("RAG route, session across menus, inventory, agent uploads, model recovery, chat and Markdown passed.");
 } finally {
   window.close();
 }

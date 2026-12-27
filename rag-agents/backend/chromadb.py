@@ -17,6 +17,7 @@ def document_info(meta):
 
 class ChromaStore:
     def __init__(self, path: Path, *, lightweight: bool):
+        self.path = path.resolve()
         self._client = PersistentClient(
             path=str(path), settings=Settings(anonymized_telemetry=False)
         )

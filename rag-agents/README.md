@@ -4,7 +4,23 @@ Open **rag-agent-chat** in the profile header. You can chat and ask general ques
 
 **Reloading the page starts a fresh session.** Switching menus and coming back keeps the files and conversation. Each new tab has an independent session. Ask “How many documents did I upload?” or “List my files” to check the current inventory. A replacement with the same filename counts once.
 
-The two panels have equal width above 780px and stack on smaller screens. The shared Angular shell provides the header, typography, colors, icons and buttons. The UI and Python service share one origin. The public GitHub Pages build can show the page, but cannot execute the Python service.
+The two panels have equal width above 780px and stack on smaller screens. The shared Angular shell provides the header, typography, colors, icons and buttons. The UI and Python service share one origin. GitHub Pages serves the UI and sends RAG requests to `https://api.gopalcbala.me`. Deploy frontend changes with the Pages workflow and restart the Python service for backend changes. Both are needed for full tool details.
+
+## Project actions in chat
+
+Try “Generate and embed two sample Markdown travel guides, then list my files” or “Use the shell to create a shuttle timetable in times.txt, upload it, then find the last departure.” The router loads [PROJECT_MAP.md](../PROJECT_MAP.md) from the repository root at startup. It describes the project and the commands the agent should call. Restart the API after changing the map or its instructions.
+
+The agent can use one `shell` call to generate a sample and upload it to the current browser session.
+
+```sh
+printf '%s\n' '# Travel policy' 'Receipts are due within seven days.' > travel.md && rag embed travel.md
+```
+
+- `rag embed FILE` is a built-in command in the agent’s project shell. It passes file bytes to the same running `Index.add` as **Upload & embed**. This keeps the selected chunking mode, validation, quotas, inventory and session scope. The receipt immediately updates **Embedded documents**. Existing files with different content are protected from automatic replacement.
+- Paths start at `gopalcb.github.io-local/`. The agent can inspect source and documentation across the checkout and embed TXT, Markdown, PDF or DOCX files. The shell excludes private runtime directories, hidden files, symlinks, installed dependencies, build output and private prompt files. Keep credentials out of project source. Every chat user can ask about visible files and the configured provider receives command results.
+- [project.py](backend/project.py) validates commands and runs supported text utilities through `/bin/sh` with fixed shell syntax and a minimal environment. Listing, draft operations and embedding are built in. Output to the model is limited to 6,000 characters. Use `sed -n 'START,ENDp' FILE` to read a range.
+- Edits live in the session’s `drafts.sqlite3` and can shadow project files. Removing a draft restores the original view. The limit is 32 drafts, 1 MB each and 4 MB total. Removing a draft and deleting an indexed document are separate operations.
+
 
 ## Run locally
 
@@ -71,7 +87,7 @@ New uploads use the same MiniLM instance for deciding where to split and embeddi
 | --- | --- |
 | [app.py](backend/app.py) | FastAPI routes, session headers, request limits and startup configuration. |
 | [agent.py](backend/agent.py) | Validates every turn and streams the wrapped model’s direct answer or the result of a document search. |
-| [agent_wrapper.py](backend/agent_wrapper.py) | Creates a request-scoped agent with the local wrapper and permits only the read-only inventory and retrieval tools. |
+| [agent_wrapper.py](backend/agent_wrapper.py) | Binds inventory, retrieval and project shell tools to the current session. |
 | [retrieval_cli.py](backend/retrieval_cli.py) | Starts the retrieval command through the copied shell runner and serves one private index request. |
 | [storage.py](backend/storage.py) | Issues session tokens, resolves private directories, refreshes the SQLite inventory and rotates application logs. |
 | [document_inventory.py](agent-wrappers/tools/document_inventory.py) | Reads the current session’s active file metadata in read-only SQLite mode. |
@@ -94,18 +110,22 @@ New uploads use the same MiniLM instance for deciding where to split and embeddi
 | Validate | `backend/guards.py` checks the question and up to four previous questions from completed turns before model calls. It removes invisible controls, normalizes Unicode and uses [prompt-injection-sanitizer](https://pypi.org/project/prompt-injection-sanitizer/) with additional role, instruction override and disclosure checks. It screens the rewritten query and retrieved text too. |
 | Route | Every validated message, including a greeting or a recheck request, goes to the model. Up to four previous questions are included with at most 600 characters each. The model uses them to resolve follow-ups and can ask for clarification. |
 | Answer directly | With automatic tool choice, the model can answer conversational, creative and general questions in the same streamed request. The API forwards public answer text and an empty sources list. No upload, index read or CLI call is required. |
-| Choose a tool | The model has up to two turns with automatic tool selection and tracing disabled. It may call `document_inventory` to inspect files, then answer or search their contents. It may call `rag_retrieval` with a standalone query. The server checks the query and searches it alongside the original question. Unsafe, multiline or oversized refinements are dropped. The workspace and retrieval limits always come from server context. |
+| Choose a tool | The model has up to 12 turns with tracing disabled. Explicit create-and-embed requests select the shell for the first call. Subsequent tool choice is automatic. It can inspect project files, prepare drafts and embed documents before searching. It may call `document_inventory` to inspect files, then answer or search their contents. It may call `rag_retrieval` with a standalone query. The server checks the query and searches it alongside the original question. Unsafe, multiline or oversized refinements are dropped. The workspace and retrieval limits always come from server context. |
 | Retrieve | Chroma cosine search and BM25 both use only the current workspace and active revisions. Reciprocal rank fusion combines the rankings for each query. The [MS MARCO MiniLM cross-encoder](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2) reranks the top K against the refined query. Up to N distinct screened parents provide grounded context. |
-| Generate | The model receives the screened passages, brief history and question as JSON. The server verifies a supporting quote before streaming the Markdown answer, filters unknown citation IDs and includes the cited passages. The answer stage has no tools. Tool selection and retrieval share a 120-second deadline. The final answer has its own 120-second deadline and 1,024-token budget. |
+| Generate | The model receives the screened passages, brief history and question as JSON. The server verifies a supporting quote before streaming the Markdown answer, filters unknown citation IDs and includes the cited passages. The answer stage has no tools. Tool selection and retrieval share a five-minute deadline. The final answer has its own five-minute deadline and 1,024-token budget. |
 | Display | `ui/rag-client.ts` parses UTF-8 SSE over POST and supports cancellation. The Angular `RagAnswerPipe` renders streamed Markdown with Marked and sanitizes the result using a DOMPurify allowlist before Angular binds the HTML. Links, images and raw HTML are disabled. Questions and excerpts remain plain text. |
 
 ### Tool call details
+
+The **Workflows** timeline shows the number of calls and elapsed time. Expand a row to see its inputs, result, duration or error. **shell** shows the command, output and any draft or embedding receipt, including filename, size, chunks and chunking method. Long commands preserve both ends and indicate truncation. Treat visible file contents as public to anyone who can access this demo.
+
+The browser applies each embedding receipt immediately and refreshes the session inventory after chat, including interrupted streams. **Refresh documents** requests the inventory without reloading the page. If an older Pages build lacks that button, navigate to another menu and back in the same tab. Reloading the browser starts a different session.
 
 Expand **document_inventory** to see the active file count and names in this session. An inventory request reads SQLite metadata without embedding a query. Neither the number of chunks nor the retrieval limit changes the file count. A combined question can show both tool calls.
 
 Expand **rag_retrieval** above an answer to inspect the search. The row shows the validated queries, the configured retrieval and reranking limits, and the file and chunk number for each passage returned. The elapsed time includes CLI startup, search and reranking. **Sources** below the answer contains only the passages cited by the answer. A search may return candidates even if none supports an answer.
 
-The row appears when the tool is called. It updates in place on completion or failure. Stopping during a search marks the row as stopped in the browser. Greetings and other turns without a tool have no row. Tool events exclude raw SDK arguments, rejected query rewrites, workspace identifiers and document excerpts.
+The row appears when the tool is called. It updates in place on completion or failure. Stopping during a search marks the row as stopped in the browser. Greetings and other turns without a tool have no row. Tool events include selected arguments and bounded shell results. The API masks common credential patterns, omits SDK context and rejected query rewrites, and lists retrieval references separately from cited excerpts.
 
 ### Answer scope
 
@@ -120,7 +140,7 @@ When retrieval yields nothing, the model returns `NO_EVIDENCE`, or the quote can
 The local copy of [openai_wrapper.py](agent-wrappers/openai-agent-wrapper/openai_wrapper.py), its default YAML and JSON files, [agent_configs.py](agent_configs.py) and the three reference tools come from `lib.custom-llm-services`. Keep these files unchanged when modifying RAG behavior. The service requires no sibling checkout. The old `RAG_AGENT_WRAPPERS` override has been removed.
 
 1. For every validated message, [agent.py](backend/agent.py) uses the copied wrapper's `create_agent` and `stream_agent` with [rag.yaml](agent-wrappers/rag.yaml). The [local transport adapter](llm-chats-and-agents/chat_service.py) sends SDK requests to the configured Chat Completions provider without creating desktop threads. The wrapper handles the SDK run, permission callback, rate-limit retries and cancellation.
-2. The wrapper permits `document_inventory(operation)` and `rag_retrieval(query)`. A count sends only the total to the model. List and details requests can also send names or metadata. The inventory CLI uses a fixed read-only SQL statement in a server-selected directory. Duplicate calls cannot start another search. The original [shell runner](agent-wrappers/tools/run_shell.py) launches the new retrieval CLI with a fixed command. It never receives user or model text in command arguments. The general shell, arbitrary SQL and web crawler remain unavailable to the model. The standalone web crawler still requires its upstream desktop environment and dependencies.
+2. Alongside `shell(command)`, the wrapper permits `document_inventory(operation)` and `rag_retrieval(query)`. A count sends only the total to the model. List and details requests can also send names or metadata. The inventory CLI uses a fixed read-only SQL statement in a server-selected directory. Duplicate calls cannot start another search. The original [shell runner](agent-wrappers/tools/run_shell.py) launches the new retrieval CLI with a fixed command. It never receives user or model text in command arguments. Unrestricted host commands, arbitrary SQL and web crawler remain unavailable to the model. The standalone web crawler still requires its upstream desktop environment and dependencies.
 3. The retrieval CLI connects to a one-use Unix socket inside a private temporary directory. It checks the proposed rewrite and requests a search using the accepted query variants. The API validates the request and supplies the browser workspace, K and N. The existing process owns Chroma and the loaded neural models. Only a result count returns through the CLI, so passage text stays out of command output and avoids the runner's 1,000-character limit.
 4. The runner enforces a 30-second timeout. A failed command ends the search. If cold starts exceed the timeout, cache the embedding and reranking weights and retry. The server removes the temporary socket on completion, failure or cancellation.
 5. After an inventory lookup the model can answer or request a search. Tool execution stops after the first content search. The existing [grounded answer stream](backend/chat.py) sends the selected passages to the model with tools disabled. It checks quotes, citations and the provider's finish reason before completing the browser response.
