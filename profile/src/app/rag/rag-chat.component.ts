@@ -9,7 +9,7 @@ import {
 const modelLabels = {
   checking: "Checking model…",
   running: "Model running",
-  connected: "Model server connected",
+  connected: "Model connected",
   offline: "Model server offline",
   unavailable: "Model unavailable",
   unknown: "Model status unknown",

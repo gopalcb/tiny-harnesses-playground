@@ -84,7 +84,8 @@ export async function getModelStatus(signal: AbortSignal): Promise<{
   });
   const { status, model }: { status: unknown; model?: unknown } = await response.json();
   if (status === "running" || status === "connected" || status === "offline" || status === "unavailable") {
-    return { status, model: status === "running" && typeof model === "string" ? model.trim() : "" };
+    const available = status === "running" || status === "connected";
+    return { status, model: available && typeof model === "string" ? model.trim() : "" };
   }
   throw new Error("Unknown model status.");
 }

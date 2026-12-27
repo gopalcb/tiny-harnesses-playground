@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 from contextlib import AsyncExitStack, aclosing, asynccontextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -179,6 +180,10 @@ def create_app(*, index=None, chat=None):
             name = await run_in_threadpool(mlx_model_name, model.client.base_url.port)
             if name:
                 return {"status": status, "model": name}
+        # Only expose the verified chat ID, never a local path or an arbitrary catalog entry.
+        if status == "connected" and model.model != "default_model":
+            if re.fullmatch(r"[\w][\w.+:-]{0,127}", model.model):
+                return {"status": status, "model": model.model}
         return {"status": status}
 
     @app.get("/health")

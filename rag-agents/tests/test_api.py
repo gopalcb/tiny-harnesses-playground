@@ -220,6 +220,19 @@ def test_status_tracks_provider_without_generating(client, provider):
     assert provider.requests == []
 
 
+def test_connected_status_names_the_configured_model_only(client, provider):
+    provider.health = None
+    provider.models = ["some-other-model", "qwen3:8b", "/private/weights/local-model"]
+    chat = client.app.state.agent.chat
+    chat.model = "qwen3:8b"
+    assert client.get(STATUS).json() == {"status": "connected", "model": "qwen3:8b"}
+    chat.model = "/private/weights/local-model"
+    assert client.get(STATUS).json() == {"status": "connected"}
+    chat.model = "missing"
+    assert client.get(STATUS).json() == {"status": "unavailable"}
+    assert not provider.requests
+
+
 def test_status_includes_only_the_running_model_name(client, provider):
     with patch(
         "backend.app.mlx_model_name", return_value="Qwen3.5-9B-4bit"

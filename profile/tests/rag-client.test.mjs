@@ -39,6 +39,8 @@ test("model checks bypass caches and reject invalid service responses", async t 
   const responses = [
     Response.json({ status: "running", model: "Qwen3.5-9B-4bit" }),
     Response.json({ status: "running" }),
+    Response.json({ status: "connected", model: " qwen3:8b " }),
+    Response.json({ status: "connected" }),
     Response.json({ status: "offline", model: "stale" }),
     Response.json({ status: "unexpected" }),
     new Response("<html></html>"),
@@ -51,6 +53,8 @@ test("model checks bypass caches and reject invalid service responses", async t 
   });
   assert.deepEqual(await getModelStatus(signal), { status: "running", model: "Qwen3.5-9B-4bit" });
   assert.deepEqual(await getModelStatus(signal), { status: "running", model: "" });
+  assert.deepEqual(await getModelStatus(signal), { status: "connected", model: "qwen3:8b" });
+  assert.deepEqual(await getModelStatus(signal), { status: "connected", model: "" });
   assert.deepEqual(await getModelStatus(signal), { status: "offline", model: "" });
   await assert.rejects(getModelStatus(signal), /Unknown model status/);
   await assert.rejects(getModelStatus(signal), /RAG service/);

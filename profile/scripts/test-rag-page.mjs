@@ -102,6 +102,10 @@ try {
   assert.equal(document.querySelector("textarea").getAttribute("aria-describedby"), status.id);
   const send = document.querySelector(".actions button");
   assert.equal(window.getComputedStyle(send).getPropertyValue("--tm-control-height").trim(), "28px");
+  modelStatus = "connected";
+  document.dispatchEvent(new Event("visibilitychange"));
+  for (let attempt = 0; attempt < 50 && status.dataset.status !== "connected"; attempt++) await wait(20);
+  assert.equal(status.textContent, "Model connected (Qwen3.5-9B-4bit)");
   modelStatus = "running";
   document.dispatchEvent(new Event("visibilitychange"));
   for (let attempt = 0; attempt < 50 && status.dataset.status !== "running"; attempt++) await wait(20);
