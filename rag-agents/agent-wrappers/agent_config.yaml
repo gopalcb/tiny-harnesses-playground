@@ -1,0 +1,13 @@
+name: agent-name
+permission:  # Empty asks before each tool call. Set to full to allow all.
+workspace_dir: null  # Defaults to AGENT_WORKSPACE/<agent name>.
+max_turns: 50
+model_key: null  # Use the desktop chat default.
+model_settings:
+  max_tokens: 8000
+  extra_body:
+    chat_template_kwargs:
+      enable_thinking: false
+instructions: ""
+output_format: null  # A response_format object or a relative JSON file.
+tools: tools.json  # A list of module:attribute references, relative to this YAML.

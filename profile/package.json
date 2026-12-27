@@ -3,8 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "start": "ng serve --host 127.0.0.1",
+    "start": "node scripts/start-dev.mjs",
+    "start:ui": "ng serve --host 127.0.0.1",
     "build": "ng build && node scripts/route-shells.mjs",
+    "build:local": "ng build --base-href / && node scripts/route-shells.mjs",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {

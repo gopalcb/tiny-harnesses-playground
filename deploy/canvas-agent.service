@@ -1,0 +1,26 @@
+[Unit]
+Description=canvas-agent API
+After=agent-ollama.service
+Wants=agent-ollama.service
+
+[Service]
+WorkingDirectory=%h/tiny-harnesses-playground/canvas-agent
+StateDirectory=canvas-agent
+StateDirectoryMode=0700
+UMask=0077
+Environment=CUDA_VISIBLE_DEVICES=
+Environment=CANVAS_CACHE_PATH=%S/canvas-agent/memory.sqlite3
+Environment=AGENT_PAGES_ORIGIN=https://gopalcb.github.io
+Environment=OLLAMA_NO_THINK=1
+Environment=CANVAS_HOSTS=127.0.0.1,localhost,api.gopalcbala.me
+Environment=CANVAS_LLM_URL=http://127.0.0.1:11434/v1
+Environment=CANVAS_LLM_MODEL=qwen3:8b
+ExecStart=%h/tiny-harnesses-playground/canvas-agent/.venv/bin/python -m uvicorn backend.app:app --host 127.0.0.1 --port 2030 --no-access-log
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+InaccessiblePaths=-%h/gb-workspace/app-gateway
+
+[Install]
+WantedBy=default.target

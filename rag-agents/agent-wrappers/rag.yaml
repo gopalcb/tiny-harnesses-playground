@@ -1,0 +1,8 @@
+name: Document assistant
+workspace_dir: ../data
+max_turns: 2
+model_settings:
+  temperature: 0
+  max_tokens: 1024
+  tool_choice: auto
+  parallel_tool_calls: false

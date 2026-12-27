@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>Tiny Harness - Agent tool calling &amp; reflection simulation</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body id="tiny-harness">
+<a class="skip" href="#main">Skip to content</a>
+<header class="notes-navigation">
+  <nav class="featured-nav" aria-label="Main navigation">
+    <a href="./" aria-current="page"><svg aria-hidden="true"><use href="icons.svg#robot"/></svg>tiny-harness</a>
+    <a href="http://127.0.0.1:4200/rag-agents"><svg aria-hidden="true"><use href="icons.svg#message"/></svg>RAG Agent Chat</a>
+    <a href="http://127.0.0.1:4200/rag-memory-mesh-cli/rag-tool-mcp"><svg aria-hidden="true"><use href="icons.svg#folder-tree"/></svg>rag-memory-mesh-cli</a>
+    <a href="http://127.0.0.1:4200/projects-and-notes"><svg aria-hidden="true"><use href="icons.svg#layer-group"/></svg>monorepo-archive</a>
+  </nav>
+  <div class="header-profile-links">
+    <a href="http://127.0.0.1:4200/about-me">About Me</a>
+    <a href="https://github.com/gopalcb" target="_blank" rel="noopener noreferrer"><span class="github-mark" aria-hidden="true"></span>GitHub</a>
+  </div>
+</header>
+<main id="main" tabindex="-1"></main>
+<script type="module">
+  import { mountHarness } from "./main.js";
+  const template = await fetch("./harness.html");
+  if (!template.ok) throw new Error("Tiny Harness could not load.");
+  document.getElementById("main").innerHTML = await template.text();
+  mountHarness();
+</script>
+</body>
+</html>

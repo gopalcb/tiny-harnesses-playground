@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Afterglow · tiny-harness</title>
+<style>
+  * {box-sizing:border-box}
+  :root {color-scheme:dark;--mint:#83f5df;--dim:#abb6cc;--gutter:clamp(18px,4vw,64px)}
+  body {margin:0;background:#080c16;color:#f4f8ff;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;user-select:none}
+  main {position:relative;height:100vh;height:100dvh;overflow:hidden;isolation:isolate}
+  canvas {position:absolute;width:100%;height:100%;inset:0;z-index:-1;touch-action:manipulation}
+  header,footer {position:absolute;left:var(--gutter);right:var(--gutter)}
+  header,.row,.brand,button,.meta {display:flex;align-items:center}
+  header,.meta {justify-content:space-between}
+  header {top:max(15px,env(safe-area-inset-top),2.6vh)}
+  .brand {font-weight:600;letter-spacing:-.04em;font-size:17px;gap:10px}
+  #bars {display:flex;align-items:center;gap:3px;height:24px}
+  #bars i {background:var(--mint);width:3px;height:8px;border-radius:4px}
+  button {font:inherit;color:inherit;cursor:pointer;justify-content:center;border:0;background:none;padding:0;min-height:44px;min-width:44px;border-radius:99px;touch-action:manipulation}
+  button:hover {color:var(--mint)}
+  button:focus-visible,input:focus-visible {outline:2px solid var(--mint);outline-offset:4px}
+  svg {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  #audio {gap:9px;font-size:13px;font-weight:500}
+  #audio[aria-pressed=true] {color:var(--mint)}
+  #audio[aria-pressed=false] .waves,#audio[aria-pressed=true] .cross {display:none}
+  footer {bottom:max(18px,env(safe-area-inset-bottom),4vh);margin:auto;width:min(100% - 2 * var(--gutter),950px)}
+  .meta {margin-bottom:12px}
+  .track {display:flex;gap:12px;align-items:baseline}
+  h1 {font-size:clamp(21px,2vw,29px);font-weight:600;letter-spacing:-.045em;margin:0}
+  #phrase {font-size:14px;color:var(--dim);font-weight:400}
+  .time {font:12px ui-monospace,monospace;color:var(--dim);white-space:nowrap}
+  #clock {color:white}
+  .row {gap:6px}
+  #play {color:#0a1320;background:#f4f8ff}
+  #play:hover {background:var(--mint)}
+  #play svg {stroke:none;fill:currentColor}
+  #restart {color:var(--dim)}
+  #restart:hover {color:white}
+  input {cursor:pointer;appearance:none;height:38px;flex:1;min-width:0;margin:0 6px 0 9px;
+    background:linear-gradient(to right,var(--mint) var(--done,0%),#ffffff30 0) center/100% 4px no-repeat}
+  input::-webkit-slider-thumb {appearance:none;width:13px;height:13px;border-radius:50%;background:var(--mint);box-shadow:0 0 12px #83f5df66}
+  input::-moz-range-thumb {width:13px;height:13px;border-radius:50%;background:var(--mint);border:0}
+  @media(max-width:550px) { .track {gap:4px;flex-direction:column} .meta {align-items:end} #phrase {font-size:13px} }
+  @media(max-height:530px) {header {top:3px} footer {bottom:5px} .meta {margin:0} h1 {font-size:16px} .track {flex-direction:row;gap:8px} }
+</style>
+</head>
+<body>
+<main>
+  <canvas aria-label="A white line dancer with mint eyes performs an eight-part dance on a midnight blue stage"></canvas>
+  <header>
+    <div class="brand"><span id="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>tiny-harness</div>
+    <button id="audio" aria-pressed="false" aria-label="Sound">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="cross" d="m16 10 5 5m0-5-5 5"/><path class="waves" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg>
+      <span>Sound off</span>
+    </button>
+  </header>
+  <footer>
+    <div class="meta">
+      <div class="track"><h1>Afterglow</h1><span id="phrase"></span></div>
+      <div class="time"><span id="clock">0:00</span> / 0:30</div>
+    </div>
+    <div class="row">
+      <button id="play" title="Play or pause (Space)" aria-label="Play">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+      </button>
+      <button id="restart" title="Replay (R)" aria-label="Replay from start">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2.4 8M3 4v6h6"/></svg>
+      </button>
+      <input id="seek" type="range" min="0" max="30" step=".01" value="0" aria-label="Dance timeline">
+    </div>
+  </footer>
+</main>
+<script type="module">
+import { danceDuration, sections, skeleton } from "./afterglow.js";
+import { arrangement } from "./afterglow-score.js";
+import { score } from "./dance-music.js";
+const $ = s => document.querySelector(s);
+const canvas = $("canvas"), ctx = canvas.getContext("2d");
+const TAU=Math.PI*2, rad=Math.PI/180, beat=60/arrangement.bpm, duration=danceDuration()/1000;
+const clamp = (v,lo=0,hi=1) => Math.min(hi,Math.max(lo,v));
+
+// Render at CSS-pixel coordinates with the rig's origin on the dance floor.
+let w,h,scale,floor,dpr;
+function fit(){
+  w=canvas.clientWidth; h=canvas.clientHeight;
+  dpr=Math.min(2,devicePixelRatio||1);
+  canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr);
+  scale=Math.min(w/534,(h-(h<530?78:150))/393, (h-(h<530?38:78)-30)/458);
+  scale=Math.max(.15,scale);
+  floor=(h-(h<530?38:78))/2+143*scale;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+function line(points,color,width) {
+  ctx.strokeStyle=color;ctx.lineWidth=width;
+  ctx.beginPath();ctx.moveTo(...points[0]);
+  for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);
+  ctx.stroke();
+}
+function disk(x,y,r,fill) {
+  ctx.fillStyle=fill;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();
+}
+function drawDancer(rig){
+  const {hip,waist,shoulder,head,angle,turn,facing,limbs}=rig;
+  const white="#f5f9ff", dark="#101828";
+  const far=facing>.15?0:1,near=1-far;
+  const shade=Math.abs(facing)>.36?"#b2c9e2":"#e1edff";
+  ctx.lineJoin=ctx.lineCap="round";
+  function stroke(points,color) {
+    line(points,dark,11.2);line(points,color,7.8);
+  }
+  stroke(limbs[far].leg,shade);
+  stroke(limbs[near].leg,white);
+  stroke(limbs[far].arm,shade);
+  stroke([hip,waist,shoulder,head],white);
+  stroke(limbs[near].arm,white);
+  disk(hip[0],hip[1],3.9,white);disk(shoulder[0],shoulder[1],3.9,white);
+  ctx.save();
+  ctx.translate(...head);ctx.rotate(-angle*rad);
+  disk(0,0,31.5,dark);disk(0,0,29.5,white);disk(0,0,22,dark);
+  for (const s of [-1,1]) {
+    const visibility=clamp((turn*.93-s*facing*.36+.14)*4);
+    if (!visibility) continue;
+    const ex=s*8.5*turn+facing*15;
+    ctx.globalAlpha*=visibility;
+    line([[ex,-2.5],[ex,2.5]],"#79edd8",5.7);
+    ctx.globalAlpha/=visibility;
+  }
+  ctx.restore();
+}
+function glow(x,y,rx,ry,light) {
+  ctx.save();ctx.translate(x,y);ctx.scale(rx,ry);
+  const g=ctx.createRadialGradient(0,0,0,0,0,1);
+  g.addColorStop(0,light);g.addColorStop(1,"transparent");
+  disk(0,0,1,g);ctx.restore();
+}
+function stage(b,rig){
+  const pulse=b<63 ? Math.exp(-5*(b%1)) : 0, t=b*beat;
+  const cx=w/2,cy=floor-scale*130, radius=scale*181;
+  const sweep=Math.sin(b*Math.PI/8);
+  ctx.fillStyle="#070a13";ctx.fillRect(0,0,w,h);
+  glow(cx,cy,w*.7,h*.85,"#1b2849");
+  glow(cx-radius*(.82+.18*sweep),cy+radius*.44,radius*2,radius*1.6,"rgba(24,152,155,"+(.34+.07*sweep+.045*pulse)+")");
+  glow(cx+radius*(.88-.13*sweep),cy+radius*.36,radius*1.95,radius*1.7,"rgba(119,82,212,"+(.42-.07*sweep+.045*pulse)+")");
+  const horizon=floor-24*scale;
+  ctx.save();
+  ctx.beginPath();ctx.rect(0,0,w,horizon);ctx.clip();
+  // Backlit disc, with a narrow rim that catches the downbeat.
+  const edge=ctx.createLinearGradient(cx-radius,cy,cx+radius,cy);
+  edge.addColorStop(0,"#73f1eb");edge.addColorStop(.54,"#9bb9ff");edge.addColorStop(1,"#c197ff");
+  const disc=ctx.createLinearGradient(cx,cy-radius,cx,cy+radius);
+  disc.addColorStop(0,"#0b1529");disc.addColorStop(1,"#14193155");
+  ctx.shadowColor="#76bfffa0";ctx.shadowBlur=16*dpr;
+  disk(cx,cy,radius,disc);
+  ctx.globalAlpha=.68+.23*pulse;ctx.lineWidth=1.3*scale;ctx.strokeStyle=edge;ctx.stroke();
+  ctx.shadowBlur=0;
+  for(let i=0;i<100;i++){
+    const a=Math.sin(i*132.51)*.49, x=cx+a*w;
+    const y=horizon-((i*89.17+t*(3+i%5))%horizon);
+    if(Math.hypot(x-cx,y-cy)<radius+7) continue;
+    ctx.globalAlpha=(.14+.12*Math.sin(i+t*1.8))*Math.sin(y/horizon*Math.PI);
+    disk(x,y,.7+i%3*.37,"#c4eaff");
+  }
+  ctx.restore();
+  const ground=ctx.createLinearGradient(0,horizon,0,h);
+  ground.addColorStop(0,"#1b2844");ground.addColorStop(.42,"#0b1121");ground.addColorStop(1,"#070a12");
+  ctx.fillStyle=ground;ctx.fillRect(0,horizon,w,h-horizon);
+  glow(cx-radius*.78,horizon,1.38*radius,65*scale,"#45d5cd55");
+  glow(cx+radius*.78,horizon,1.38*radius,65*scale,"#aa7ffe55");
+  const seam=ctx.createLinearGradient(0,0,w,0);
+  seam.addColorStop(0,"transparent");seam.addColorStop(.32,"#65c9d677");
+  seam.addColorStop(.68,"#c1aaff77");seam.addColorStop(1,"transparent");
+  line([[0,horizon],[w,horizon]],seam,1);
+  for(let i=1;i<9;i++){
+    const y=horizon+i*i*2.8*scale;
+    line([[0,y],[w,y]],"rgba(155,193,240,"+(.058-i*.006)+")",.85);
+  }
+  const shadowX=cx+rig.hip[0]*scale;
+  glow(shadowX,floor,scale*126,scale*14,"#030712c0");
+  for(const {leg} of rig.limbs){
+    if(leg[2][1]<25) glow(cx+leg[2][0]*scale,floor+2,scale*34,scale*5,"#000417ec");
+  }
+  ctx.save();ctx.translate(cx,floor);ctx.scale(scale,.43*scale);
+  ctx.globalAlpha=.09;drawDancer(rig);ctx.restore();
+  const fade=ctx.createLinearGradient(0,floor,0,floor+86*scale);
+  fade.addColorStop(0,"#090e1a00");fade.addColorStop(1,"#090e1a");
+  ctx.fillStyle=fade;ctx.fillRect(0,floor,w,h-floor);
+  ctx.save();ctx.translate(cx,floor);ctx.scale(scale,-scale);
+  // Faint ribbons trace only quick hand and foot accents.
+  const poses=[rig];
+  for(let i=1;i<=9;i++) poses.push(skeleton(Math.max(0,b-i*.031)));
+  ctx.lineCap="round";
+  for(const side of [0,1]) for(const part of ["arm","leg"]){
+    const path=poses.map(p=>p.limbs[side][part][3]);
+    const speed=Math.hypot(path[9][0]-path[0][0],path[9][1]-path[0][1]);
+    for(let i=1;i<path.length;i++){
+      ctx.globalAlpha=clamp((speed-43)/95)*(1-i/10)*.47;
+      if(ctx.globalAlpha>.01) line([path[i-1],path[i]],side?"#c6afff":"#7efaea",3.7-i*.35);
+    }
+  }
+  ctx.globalAlpha=1;drawDancer(rig);ctx.restore();
+}
+
+const play=$("#play"), audio=$("#audio"), slider=$("#seek"), label=$("#phrase"), clock=$("#clock");
+const bars=[...document.querySelectorAll("#bars i")];
+let playing=false,time=0,start=0,frame=0,dragging=false,muted=true,ac,track,source;
+const now=()=>performance.now()/1000;
+function sound(){
+  if(source) {source.stop();source.disconnect();source=null;}
+  if (muted||!playing||dragging) return;
+  source=ac.createBufferSource();source.buffer=track;
+  source.connect(ac.destination);source.start(0,clamp(now()-start,0,duration));
+}
+function paint(){
+  const b=time/beat;
+  stage(b,skeleton(b));
+  const section=sections[Math.min(7,Math.floor(b/8))];
+  if(label.textContent!==section) label.textContent=section;
+  clock.textContent="0:"+String(Math.floor(time)).padStart(2,"0");
+  slider.value=time;
+  slider.style.setProperty("--done",time/duration*100+"%");
+  bars.forEach((bar,i)=>bar.style.height=(5+Math.abs(Math.cos(b*Math.PI+i*1.18))*(i===2?19:13))+"px");
+}
+function tick(){
+  time=clamp(now()-start,0,duration);
+  if(time>=duration) return setPlayback(false,duration);
+  paint();frame=requestAnimationFrame(tick);
+}
+function setPlayback(run,t){
+  cancelAnimationFrame(frame);
+  playing=run;time=t;start=now()-t;
+  play.setAttribute("aria-label",run?"Pause":t===duration?"Replay":"Play");
+  play.querySelector("path").setAttribute("d",run?"M6 5h4v14H6zM14 5h4v14h-4z":"M7 4v16l13-8z");
+  sound();paint();
+  if(playing&&!dragging)frame=requestAnimationFrame(tick);
+}
+function toggle(){setPlayback(!playing,time>=duration?0:time)}
+play.onclick=canvas.onclick=toggle;
+$("#restart").onclick=()=>setPlayback(true,0);
+audio.onclick=async()=>{
+  if(!ac) ac=new AudioContext();
+  await ac.resume();
+  if(!track) track=score();
+  muted=!muted;sound();
+  audio.setAttribute("aria-pressed",String(!muted));
+  audio.querySelector("span").textContent=muted?"Sound off":"Sound on";
+};
+slider.onpointerdown=()=>{dragging=true;cancelAnimationFrame(frame);sound()};
+slider.oninput=()=>setPlayback(playing,+slider.value);
+function release(){
+  if(!dragging)return;
+  dragging=false;setPlayback(playing&&time<duration,time);
+}
+window.addEventListener("pointerup",release);
+window.addEventListener("pointercancel",release);
+window.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey) return;
+  if(e.code==="Space" && e.target.tagName!=="BUTTON"){e.preventDefault();toggle()}
+  if(e.code==="KeyR")setPlayback(true,0);
+});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&playing)setPlayback(false,time)});
+window.addEventListener("resize",()=>{fit();paint()});
+fit();setPlayback(!matchMedia("(prefers-reduced-motion: reduce)").matches,0);
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+[Unit]
+Description=rag-agents API
+After=agent-ollama.service
+Wants=agent-ollama.service
+
+[Service]
+WorkingDirectory=%h/tiny-harnesses-playground/rag-agents
+StateDirectory=rag-agents
+StateDirectoryMode=0700
+UMask=0077
+Environment=CUDA_VISIBLE_DEVICES=
+Environment=TOKENIZERS_PARALLELISM=false
+Environment=OMP_NUM_THREADS=2
+Environment=ANONYMIZED_TELEMETRY=False
+Environment=HF_HUB_OFFLINE=1
+Environment=RAG_DATA_DIR=%S/rag-agents
+Environment=AGENT_PAGES_ORIGIN=https://gopalcb.github.io
+Environment=OLLAMA_NO_THINK=1
+Environment=RAG_HOSTS=127.0.0.1,localhost,api.gopalcbala.me
+Environment=RAG_LLM_URL=http://127.0.0.1:11434/v1
+Environment=RAG_LLM_MODEL=qwen3:8b
+ExecStart=%h/tiny-harnesses-playground/rag-agents/.venv/bin/python -m uvicorn backend.app:app --host 127.0.0.1 --port 8010 --no-access-log
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+InaccessiblePaths=-%h/gb-workspace/app-gateway
+
+[Install]
+WantedBy=default.target

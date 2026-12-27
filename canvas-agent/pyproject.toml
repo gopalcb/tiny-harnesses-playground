@@ -1,0 +1,24 @@
+[project]
+name = "canvas-agent"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "beautifulsoup4>=4.12,<5",
+    "fastapi>=0.120,<1",
+    "flask>=3.1,<4",
+    "httpx2>=2.18,<3",
+    "nh3>=0.3,<1",
+    "openai>=2,<4",
+    "openai-agents==0.27.0",
+    "playwright==1.65.3",
+    "pyyaml>=6,<7",
+    "tinycss2>=1.4,<2",
+    "uvicorn>=0.38,<1",
+]
+
+[dependency-groups]
+dev = ["pytest>=9,<10"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,17 @@
+{
+  "name": "canvas-agent-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "art": "node art/build.cjs && node art/check.cjs",
+    "poses": "node art/build.cjs --proof && node art/profile-proof.cjs",
+    "test": "node tests/kinematics.cjs && node tests/figure.cjs && node tests/dance.cjs && node tests/browser.cjs && node tests/playback.cjs",
+    "test:dance:live": "node tests/live-dance.cjs",
+    "test:spa": "node tests/spa.cjs",
+    "test:live": "node tests/live-animation.cjs && node tests/live-repair.cjs && node tests/live-preview.cjs && node tests/live-profile.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.64.0",
+    "sharp": "0.35.6"
+  }
+}
