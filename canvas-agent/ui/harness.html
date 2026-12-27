@@ -1,0 +1,132 @@
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="walk" viewBox="0 0 24 24">
+    <circle cx="14" cy="4" r="2"/><path d="m5 12 2-4 5-1 4 4h4m-8-4-2 7 5 3 1 5m-6-8-2 5-4 2"/>
+  </symbol>
+  <symbol id="dance" viewBox="0 0 24 24">
+    <path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="16" rx="3" ry="2.5"/>
+  </symbol>
+  <symbol id="run" viewBox="0 0 24 24">
+    <circle cx="16" cy="4" r="2"/><path d="m5 9 3-3 6 2 4 4 4-3m-8-1-4 6 6 2-2 6m-4-8-4 4-4-3"/>
+  </symbol>
+  <symbol id="wave" viewBox="0 0 24 24">
+    <path d="M8 12 4 5.5a1.4 1.4 0 0 1 2.4-1.4l4 6.1-4-7a1.4 1.4 0 0 1 2.5-1.3l4.1 7-2.8-5a1.4 1.4 0 0 1 2.5-1.4l4.9 8.3.3-3.5c.2-1.8 2.9-1.6 2.9.3v6.2c0 4.5-3.7 8.2-8.1 8.2-3.3 0-5.4-1.6-7-4.2L2.3 11a1.4 1.4 0 0 1 2.4-1.5L8 14M17.5 11c-2.6.7-3.8 2.3-3.6 4.8M17 1l2 1.8M2 18l2.3 3"/>
+  </symbol>
+  <symbol id="jump" viewBox="0 0 24 24">
+    <circle cx="12" cy="4" r="2.2"/><path d="M4 4l4 5h8l4-5M12 9v5l-5 5-3-3m8-2 5 5 3-3M9 22h6"/>
+  </symbol>
+  <symbol id="heart" viewBox="0 0 24 24">
+    <path d="M12 21 3.7 13C-2.3 6.4 6-1 12 6.2 18-1 26.3 6.4 20.3 13Z"/>
+  </symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 18 6M6 6h12v12"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+</svg>
+<div class="harness-workspace">
+  <section id="stage" aria-labelledby="brand">
+    <header>
+      <h1 id="brand"><svg aria-hidden="true"><use href="/canvas-agent/icons.svg#robot"/></svg>
+        <span>Tiny Harness <small>Agent tool calling &amp; reflection simulation</small></span>
+      </h1>
+    </header>
+    <div class="scene">
+      <img id="robot" alt="Line figure standing at rest" draggable="false">
+      <span id="testing" role="status">Testing draft</span>
+      <iframe id="preview" title="Generated canvas" sandbox="allow-same-origin" referrerpolicy="no-referrer" hidden></iframe>
+      <pre id="source" tabindex="0" aria-label="Canvas HTML and CSS" hidden></pre>
+    </div>
+    <span id="status" role="status">Idle</span>
+    <div class="stage-footer">
+      <div class="dock" role="group" aria-label="Play a movement">
+        <select id="character" aria-label="Simulation character" title="Simulation character">
+          <option value="figure">Line figure</option>
+          <option value="robot">Robot</option>
+        </select>
+        <span class="divider"></span>
+        <button data-move="wave"><svg aria-hidden="true"><use href="#wave"/></svg>Wave</button>
+        <button data-move="jump"><svg aria-hidden="true"><use href="#jump"/></svg>Jump</button>
+        <button data-move="walk"><svg aria-hidden="true"><use href="#walk"/></svg>Walk</button>
+        <button data-move="run"><svg aria-hidden="true"><use href="#run"/></svg>Run</button>
+        <button data-move="heart"><svg aria-hidden="true"><use href="#heart"/></svg>Heart</button>
+        <span class="divider"></span>
+        <button id="more" aria-expanded="false" aria-controls="library">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+            <circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>
+          </svg>More
+        </button>
+        <div id="library" hidden>
+          <div><strong>All movements</strong><button class="icon" id="dismiss" aria-label="Close movements"><svg><use href="#close"/></svg></button></div>
+          <div id="moves"></div>
+        </div>
+      </div>
+      <div class="tools stage-controls">
+        <button id="view-source" hidden aria-pressed="false">Code</button>
+        <button id="reset-canvas" hidden>Reset</button>
+        <button id="stop" title="Stop simulation" aria-label="Stop simulation">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/></svg>Stop
+        </button>
+        <button id="motion" class="icon" aria-label="Pause motion" title="Pause motion">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path class="pause" d="M8 5v14M16 5v14" stroke-width="3"/>
+            <path class="resume" d="m7 5 12 7-12 7z" fill="currentColor"/>
+          </svg>
+        </button>
+        <button id="expand" class="icon" title="Expand canvas" aria-label="Expand canvas">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path class="expand" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+            <path class="contract" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+  <section id="conversation" aria-labelledby="heading">
+    <header>
+      <h2 id="heading"><svg aria-hidden="true"><use href="/canvas-agent/icons.svg#message"/></svg>Agent chat</h2>
+    </header>
+    <div id="transcript" role="region" tabindex="0" aria-label="Conversation">
+      <div id="welcome">
+        <svg class="greeting" viewBox="0 0 110 84" aria-hidden="true">
+          <g transform="rotate(-8 54 42)">
+            <path d="M22 31Q22 18 37 18H70Q85 18 85 33V50Q85 64 70 64H47L33 75V64Q22 63 22 51Z" stroke-width="2.5"/>
+            <path d="M42 34v6m23-6v6" stroke-width="5"/><path d="M47 48Q54 55 61 48" stroke-width="3"/>
+          </g>
+          <path d="M89 7v12M83 13h12M10 29v8M6 33h8M96 51v6m-3-3h6" stroke-width="2.6"/>
+        </svg>
+        <h3>What should I simulate?</h3>
+        <p>Describe a movement or scene. Follow the steps<br> in Workflows as I build and test it.</p>
+        <div class="prompts">
+          <button data-prompt="Dance like Michael Jackson"><svg><use href="#dance"/></svg>Dance like Michael Jackson<svg><use href="#arrow"/></svg></button>
+          <button data-prompt="Run to the left"><svg><use href="#run"/></svg>Run to the left<svg><use href="#arrow"/></svg></button>
+          <button data-prompt="Do 20 push-ups"><svg><use href="#jump"/></svg>Do 20 push-ups<svg><use href="#arrow"/></svg></button>
+          <button data-prompt="Put the character under a starry night sky with a crescent moon."><svg><use href="#heart"/></svg>Draw a night sky<svg><use href="#arrow"/></svg></button>
+        </div>
+      </div>
+      <div id="messages" role="log" aria-live="polite" aria-relevant="additions text"></div>
+    </div>
+    <form id="composer">
+      <textarea rows="2" maxlength="4000" id="message" aria-label="Message Tiny Harness" aria-describedby="model-status" placeholder="Message Tiny Harness…"></textarea>
+      <div class="actions">
+        <span id="model-status" role="status" data-status="checking">
+          <span id="model-state">Checking model…</span>
+          <span id="model-name"></span>
+        </span>
+        <div class="tools">
+          <button id="clear" type="button" disabled>Clear chat</button>
+          <button id="memory" type="button" aria-haspopup="dialog" aria-controls="memory-dialog">Memory</button>
+          <button id="send" aria-label="Send message" type="submit" disabled>
+            <span class="submit">Send</span>
+            <span class="stop">Stop</span>
+          </button>
+        </div>
+      </div>
+    </form>
+  </section>
+</div>
+<dialog id="memory-dialog" aria-labelledby="memory-title" aria-describedby="memory-details">
+  <h2 id="memory-title">Tiny Harness memory</h2>
+  <p id="memory-details">Tiny Harness saves your questions, replies and designs on this computer to reuse in future chats from this browser. Clearing memory keeps the current chat and canvas open.</p>
+  <p id="memory-status" role="status"></p>
+  <form method="dialog">
+    <button id="clear-memory" type="button">Clear memory</button>
+    <button autofocus>Close</button>
+  </form>
+</dialog>

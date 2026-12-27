@@ -1,0 +1,208 @@
+<div class="workspace">
+  <section aria-labelledby="embeddings">
+    <header>
+      <h2 id="embeddings">
+        <wo-icon name="layers" />
+        <span>RAG <small>(embedding pipeline)</small></span>
+      </h2>
+      <span title="Reloading the page starts an empty session.">ChromaDB · This session</span>
+    </header>
+
+    <div class="intake">
+      <label class="dropzone" [class.dragging]="dragging()" [class.selected]="file()"
+        (dragover)="$event.preventDefault(); dragging.set(!busy())"
+        (dragleave)="dragging.set(false)" (drop)="drop($event)">
+        <input #picker type="file" accept=".pdf,.docx,.txt,.md" aria-label="Choose a file" [disabled]="busy()"
+          [title]="file()?.name || 'Choose a file'"
+          (change)="select(picker.files); picker.value = ''" />
+        @if (file(); as selected) {
+          <wo-icon name="file" />
+          <strong>{{ selected.name }}</strong>
+          <span>{{ size(selected.size) }} · <u>Change file</u></span>
+        } @else {
+          <wo-icon name="upload" />
+          <strong>Drop a file here or <u>browse</u></strong>
+          <span>PDF, DOCX, TXT or MD · Up to 10 MiB</span>
+        }
+      </label>
+      @if (replacing()) { <p>This will replace the embedded file with the same name.</p> }
+      <button woButton class="primary upload" [disabled]="!file() || busy() || !!offline()" (click)="upload()"
+        [buttonLabels]="['Upload & embed', 'Embedding…']" [buttonIcons]="{'Upload & embed':'layers', 'Embedding…':'refresh'}"
+        [buttonLabel]="operation() === 'embedding' ? 'Embedding…' : 'Upload & embed'"></button>
+      <div role="status" class="feedback">
+        @if (operation() === 'embedding') {
+          <progress aria-label="Uploading and embedding"></progress> The first upload can take a few minutes.
+        } @else if (operation() === 'deleting') {
+          Deleting document…
+        } @else if (problem()) {
+          <span class="failure">{{ problem() }}</span>
+        } @else if (notice()) {
+          <span class="success"><wo-icon name="check" /> {{ notice() }}</span>
+        }
+      </div>
+    </div>
+
+    <div class="library">
+      <h3>Embedded documents <span>{{ documents().length }}</span></h3>
+      @if (offline()) {
+        <div class="offline" role="alert">
+          <span>{{ offline() }}</span>
+          <button woButton (click)="load()"><wo-icon name="refresh" /> Retry</button>
+        </div>
+      } @else if (operation() === "loading") {
+        <p role="status">Loading documents…</p>
+      } @else {
+        <ul>
+          @for (doc of documents(); track doc.id) {
+            <li>
+              <wo-icon name="file" />
+              <div>
+                <strong>{{ doc.name }}</strong>
+                <span>{{ size(doc.size) }} · {{ doc.chunks }} {{ doc.chunks === 1 ? 'chunk' : 'chunks' }} · {{ doc.chunking === 'semantic' ? 'Semantic' : 'Fixed-size' }}</span>
+              </div>
+              <button woButton [attr.aria-label]="'Delete ' + doc.name" title="Delete document"
+                [disabled]="busy()" (click)="remove(doc)"><wo-icon name="delete" /></button>
+            </li>
+          } @empty {
+            <li class="no-files">No documents embedded yet.</li>
+          }
+        </ul>
+      }
+    </div>
+  </section>
+
+  <section aria-labelledby="chat">
+    <header>
+      <h2 id="chat">
+        <wo-icon name="messages" />
+        <span>Agent chat <small>(handle prompt injection, retrieval, reranking, tool calls, output refinement)</small></span>
+      </h2>
+    </header>
+    <div #transcript class="transcript" tabindex="0" role="region" aria-label="Conversation" (scroll)="onScroll(transcript)">
+      @for (turn of turns(); track $index; let last = $last) {
+        <article>
+          <p class="question"><span class="sr-only">You asked </span>{{ turn.question }}</p>
+          <strong class="agent"><wo-icon name="agents" /> Agent</strong>
+          @for (tool of turn.tools; track $index) {
+            <details class="tool-call" [attr.data-state]="tool.state">
+              <summary>
+                <wo-icon name="search" />
+                <span class="sr-only">Tool call </span>
+                <code>{{ tool.name }}</code>
+                <span class="tool-outcome">
+                  @switch (tool.state) {
+                    @case ("running") { {{ tool.name === "document_inventory" ? "Checking files…" : "Searching…" }} }
+                    @case ("failed") { Failed }
+                    @case ("stopped") { Stopped }
+                    @case ("completed") {
+                      <wo-icon name="check" />
+                      @if (tool.name === 'document_inventory') {
+                        {{ tool.count }} {{ tool.count === 1 ? 'file' : 'files' }}
+                      } @else {
+                        {{ tool.results?.length }} {{ tool.results?.length === 1 ? 'passage' : 'passages' }}
+                      }
+                    }
+                  }
+                  @if (tool.durationMs != null) { · {{ duration(tool.durationMs) }} }
+                </span>
+                <wo-icon class="tool-chevron" name="moreDown" />
+              </summary>
+              <dl>
+                @if (tool.name === 'document_inventory') {
+                  <dt>Current session</dt>
+                  <dd>
+                    @if (tool.files; as files) {
+                      @for (file of files; track $index) { <div>{{ file }}</div> }
+                      @empty { No uploaded files }
+                    } @else { Document inventory }
+                  </dd>
+                } @else {
+                  @for (query of tool.queries; track $index) {
+                    <dt>{{ $first ? 'Search query' : 'Original query' }}</dt>
+                    <dd>{{ query }}</dd>
+                  }
+                  <dt>Limits</dt>
+                  <dd>Retrieve up to {{ tool.topK }} chunks · Rerank to {{ tool.topN }} passages</dd>
+                  @if (tool.results; as results) {
+                    <dt>Returned</dt>
+                    <dd>
+                      @for (match of results; track match.id) {
+                        <div><span>[{{ match.id }}]</span> {{ match.name }} · Chunk {{ match.chunk }}</div>
+                      } @empty { No matching passages }
+                    </dd>
+                  }
+                }
+              </dl>
+            </details>
+          }
+          @if (turn.answer) {
+            <div class="answer rag-chat-answer" [class.writing]="last && stream()"
+              [innerHTML]="turn.answer | ragAnswer"></div>
+          } @else if (turn.status && turn.tools.at(-1)?.state !== 'running') {
+            <p class="waiting">{{ turn.status }}</p>
+          }
+          @if (turn.sources.length) {
+            <details>
+              <summary>Sources ({{ turn.sources.length }})</summary>
+              @for (source of turn.sources; track source.id) {
+                <blockquote>
+                  <strong>[{{ source.id }}] {{ source.name }} · Chunk {{ source.chunk }}</strong>
+                  <p>{{ source.excerpt }}</p>
+                </blockquote>
+              }
+            </details>
+          }
+          @if (turn.error || turn.stopped) {
+            <div class="recovery">
+              <span [class.failure]="turn.error">{{ turn.error || 'Response stopped.' }}</span>
+              @if (last && !offline()) {
+                <button woButton [disabled]="busy()" (click)="send(turn.question)"><wo-icon name="refresh" /> Retry</button>
+              }
+            </div>
+          }
+        </article>
+      } @empty {
+        <div class="welcome">
+          <svg viewBox="0 0 160 68" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 10H39L49 20V58H12Z M39 10V20H49 M20 28H41 M20 35H35 M20 42H40 M20 49H30"/>
+            <path d="M57 21H63Q67 21 69 25L78 43Q80 47 84 47H102 M57 47H63Q67 47 69 43L78 25Q80 21 84 21H102" opacity=".6"/>
+            <path class="success" d="M57 34H102 M111 17H149V45H128L118 54V45H111Z"/>
+            <path class="success" stroke-width="4" d="M122 31h.1 M130 31h.1 M138 31h.1"/>
+          </svg>
+          <strong>Ask a question</strong>
+          @if (ready()) {
+            <p>Chat normally or ask about your files. Open Sources to check document answers.</p>
+          } @else {
+            <p>Chat about any topic or embed a file. Reloading starts a new session.</p>
+          }
+        </div>
+      }
+    </div>
+    <div class="sr-only" role="status" aria-atomic="true">
+      @if (turns().at(-1); as latest) {
+        {{ latest.error || (latest.stopped ? 'Response stopped.' : latest.status || latest.answer) }}
+      }
+    </div>
+    <div class="compose">
+      <textarea #composer rows="2" maxlength="4000" aria-label="Ask a question" aria-describedby="model-status"
+        placeholder="Ask a question…" [value]="draft()"
+        (input)="draft.set(composer.value)" (keydown)="onKey($event)"></textarea>
+      <div class="actions">
+        <span id="model-status" role="status" [attr.data-status]="modelStatus().status">{{ modelLabel() }}</span>
+        <div class="action-buttons">
+          @if (turns().length) {
+            <button woButton [disabled]="!!stream()" (click)="turns.set([])"><wo-icon name="reset" /> Clear chat</button>
+          }
+          @if (stream(); as active) {
+            <button woButton (click)="active.abort()"><wo-icon name="close" /> Stop</button>
+          } @else {
+            <button woButton class="primary" [disabled]="!!offline() || busy() || !draft().trim()" (click)="send()">
+              <wo-icon name="send" /> Send
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+  </section>
+</div>

@@ -1,5 +1,6 @@
 import { HeaderMenu } from "../../site/site-models";
-import { Component, effect, inject } from "@angular/core";
+import { HARNESS_PATH } from "../../harness/harness-path";
+import { Component, ElementRef, afterRenderEffect, computed, effect, inject, viewChild } from "@angular/core";
 import { Title } from "@angular/platform-browser";
 import { Router, RouterLink, RouterOutlet } from "@angular/router";
 import { NotesStore } from "../../notes/notes.store";
@@ -13,7 +14,7 @@ import { MESH_PROJECT_ID, RAG_AREAS, RAG_PATH, ragAreaForUrl } from "../../rag/r
   imports: [RouterLink, RouterOutlet, IconComponent],
   template: ` <div
     class="wo-shell wo-telemetry notes-shell monorepo-theme"
-    [class.rag-area]="isRagArea()"
+    [class.rag-area]="isRagArea() || isChat() || isHarness()"
     [class.mesh-navigation]="!!store.meshProjectPath"
     [style.--page]="store.theme().canvas"
     [style.--ink]="store.theme().ink"
@@ -24,7 +25,7 @@ import { MESH_PROJECT_ID, RAG_AREAS, RAG_PATH, ragAreaForUrl } from "../../rag/r
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="notes-navigation page-width">
       @if (featuredNavigation; as featured) {
-        <nav class="wo-header-nav featured-nav" aria-label="Main navigation">
+        <nav #featuredNav class="wo-header-nav featured-nav" aria-label="Main navigation">
           @for (menu of featured; track menu.id) {
             <a [routerLink]="menu.path" [attr.aria-current]="menu.active ? 'page' : null">
               <wo-icon [name]="menu.icon" /> {{ menu.label }}
@@ -48,6 +49,8 @@ import { MESH_PROJECT_ID, RAG_AREAS, RAG_PATH, ragAreaForUrl } from "../../rag/r
                 >
               }
             }
+            <a routerLink="/rag-agents" [attr.aria-current]="isChat() ? 'page' : null">rag-agent-chat</a>
+            <a [routerLink]="harnessPath" [attr.aria-current]="isHarness() ? 'page' : null">tiny-harness</a>
           </nav>
         }
       }
@@ -79,14 +82,19 @@ import { MESH_PROJECT_ID, RAG_AREAS, RAG_PATH, ragAreaForUrl } from "../../rag/r
   </div>`,
 })
 export class AppComponent {
+  readonly harnessPath = HARNESS_PATH;
   readonly store = inject(NotesStore);
   private readonly router = inject(Router);
   private readonly title = inject(Title);
+  private readonly featuredNav = viewChild<ElementRef<HTMLElement>>("featuredNav");
   readonly ragAreas = RAG_AREAS;
-  readonly currentRagArea = toSignal(this.router.events.pipe(
+  readonly currentPath = toSignal(this.router.events.pipe(
     filter(event => event instanceof NavigationEnd),
-    map(event => ragAreaForUrl(event.urlAfterRedirects)),
-  ), { initialValue: ragAreaForUrl(this.router.url) });
+    map(event => event.urlAfterRedirects.split(/[?#]/)[0].replace(/\/$/, "")),
+  ), { initialValue: this.router.url });
+  readonly currentRagArea = computed(() => ragAreaForUrl(this.currentPath()));
+  readonly isHarness = () => this.currentPath() === this.harnessPath;
+  readonly isChat = () => this.currentPath() === "/rag-agents";
   readonly isRagArea = () => !!this.currentRagArea();
   readonly isMeshArea = () => this.currentRagArea()?.id === MESH_PROJECT_ID;
   get githubUrl() {
@@ -99,21 +107,32 @@ export class AppComponent {
     const path = this.store.meshProjectPath;
     if (!path) return;
     const mesh = { id: MESH_PROJECT_ID, path, label: "rag-memory-mesh-cli", icon: "folderTree", active: this.isMeshArea() } as const;
-    const menus = this.store.headerMenus().filter(menu => menu.published);
-    const archive = menus.find(menu => menu.page.kind === "notes");
-    const haystack = menus.find(menu => menu.id === "haystack-agents");
-    const notesLink = archive ? [{ id: archive.id, path: "/" + archive.slug, label: "monorepo-archive",
+    const archive = this.store.headerMenus().find(menu => menu.published && menu.page.kind === "notes");
+    const notesLink = archive ? [{ id: archive.id, path: "/" + archive.slug, label: "monorepo-achieve",
       icon: "layers", active: !mesh.active && this.menuActive(archive) } as const] : [];
-    const agentLink = haystack ? [{ id: haystack.id, path: "/" + haystack.slug, label: haystack.label,
-      icon: "agents", active: this.menuActive(haystack) } as const] : [];
-    if (mesh.active) return [mesh, ...agentLink, ...notesLink];
-    if (agentLink[0]?.active) return [...agentLink, ...notesLink, mesh];
-    return [...notesLink, mesh, ...agentLink];
+    return [
+      { id: "rag-agents", path: "/rag-agents", label: "rag-agent-chat", icon: "messages", active: this.isChat() },
+      { id: "canvas-agent", path: this.harnessPath, label: "tiny-harness", icon: "agents", active: this.isHarness() },
+      mesh,
+      ...notesLink,
+    ] as const;
   }
   get ragPath() { return this.currentRagArea()?.path || RAG_PATH; }
   get ragDisplayName() { return this.currentRagArea()?.displayName || ""; }
   constructor() {
-    effect(() => this.title.setTitle(this.currentRagArea()?.displayName || "projects-monorepo"));
+    // Keep the selected link visible on narrow screens without reordering the tabs.
+    afterRenderEffect(() => {
+      this.currentPath();
+      const nav = this.featuredNav()?.nativeElement;
+      const active = nav?.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!nav || !active || nav.scrollWidth <= nav.clientWidth) return;
+      const bounds = nav.getBoundingClientRect();
+      const link = active.getBoundingClientRect();
+      if (link.left < bounds.left) nav.scrollLeft += link.left - bounds.left;
+      else if (link.right > bounds.right) nav.scrollLeft += link.right - bounds.right;
+    });
+    effect(() => this.title.setTitle(this.isHarness() ? "Tiny Harness" : this.isChat() ? "RAG Agent Chat" :
+      this.currentRagArea()?.displayName || "projects-monorepo"));
   }
   menuActive(menu: HeaderMenu) {
     const path = this.router.url.split(/[?#]/)[0];

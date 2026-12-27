@@ -1,5 +1,26 @@
 @import "./rag-reference.css";
 
+/* Markdown children inserted by innerHTML have no Angular scope attributes. */
+.rag-chat-answer {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.rag-chat-answer :is(p, ul, ol, pre, blockquote, table, h1, h2, h3, h4, h5, h6) { margin: 0 0 10px; }
+.rag-chat-answer :is(h1, h2, h3, h4, h5, h6) { font: 700 1.08em/1.4 var(--sans); color: var(--ink); }
+.rag-chat-answer :is(ul, ol) { padding-left: 1.5em; }
+.rag-chat-answer ul { list-style: disc; }
+.rag-chat-answer ol { list-style: decimal; }
+.rag-chat-answer li { display: list-item; margin: 3px 0; }
+.rag-chat-answer blockquote { border-left: 3px solid var(--blue); padding-left: 12px; color: var(--rag-copy); }
+.rag-chat-answer code { font: 0.92em/1.5 monospace; color: var(--rag-code-ink); }
+.rag-chat-answer :not(pre) > code { background: var(--page); border-radius: 4px; padding: 2px 4px; }
+.rag-chat-answer pre, .rag-chat-answer table { display: block; max-width: 100%; overflow-x: auto; }
+.rag-chat-answer pre { padding: 12px; background: var(--page); border-radius: 6px; white-space: pre; }
+.rag-chat-answer table { border-collapse: collapse; font-size: 0.95em; }
+.rag-chat-answer :is(th, td) { padding: 6px 10px; border: 1px solid var(--line); text-align: left; }
+.rag-chat-answer th { background: var(--page); }
+.rag-chat-answer > :last-child { margin-bottom: 0; }
+
 @font-face {
   font-family: "RAG Roboto";
   src: url("/fonts/rag-roboto/Roboto.ttf") format("truetype");
@@ -279,6 +300,10 @@
   font: 500 12px/1.4 var(--sans);
 }
 .featured-nav a::after { content: none; }
+@media (max-width: 960px) {
+  .notes-shell.monorepo-theme .notes-navigation .featured-nav { gap: 20px; }
+  .notes-shell.monorepo-theme .notes-navigation .featured-nav a { inline-size: auto; gap: 6px; }
+}
 .notes-shell.monorepo-theme .notes-navigation .featured-nav a[aria-current="page"] {
   color: var(--monorepo-brand-color);
   text-shadow: 0 0 10px color-mix(in srgb, currentColor 45%, transparent);

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const dir='dist/profile/browser', index=fs.readFileSync(dir+'/index.html');
 const data=JSON.parse(fs.readFileSync('public/content/workspace.json'));
-const routes=new Set(['home','notes','projects-and-nodex',...data.headerMenus.map(m=>m.slug)]);
+const routes=new Set(['home','notes','projects-and-nodex','rag-agents','canvas-agent','tiny-harness-canvas-simulation',...data.headerMenus.map(m=>m.slug)]);
 for(const topic of data.topics){
  const menu=data.headerMenus.find(m=>m.id===topic.id && m.slug!=='projects-and-notes');
  routes.add('notes/topic/'+topic.id);
@@ -24,5 +24,12 @@ for(const route of [...routes]){
   routes.add('rag-tool-mcp'+route.slice('rag-memory-mesh-cli'.length));
 }
 for(const route of routes){if(!route.split('/').every(part=>/^[a-zA-Z0-9_-]+$/.test(part)))throw Error('Invalid route');const folder=path.join(dir,route);fs.mkdirSync(folder,{recursive:true});const target=path.join(folder,'index.html');if(!fs.existsSync(target))fs.writeFileSync(target,index);}
+// Angular's asset inputs must be inside profile/. Copy only the public Canvas assets.
+const canvas = '../canvas-agent/ui';
+fs.copyFileSync(canvas+'/icons.svg', dir+'/canvas-agent/icons.svg');
+fs.cpSync(canvas+'/motions', dir+'/canvas-agent/motions', {
+  recursive: true,
+  filter: source => fs.statSync(source).isDirectory() || source.endsWith('.webp'),
+});
 fs.writeFileSync(dir+'/404.html',index);fs.writeFileSync(dir+'/.nojekyll','');
 console.log('Generated',routes.size,'route entry files');

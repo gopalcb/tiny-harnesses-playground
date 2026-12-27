@@ -1,4 +1,5 @@
 import { inject } from "@angular/core";
+import { HARNESS_PATH } from "./harness/harness-path";
 import { NotesStore } from "./notes/notes.store";
 import { CanActivateFn, RedirectCommand, Route, Router, Routes } from "@angular/router";
 import { RAG_AREAS, RagArea, RAG_TOPIC_ID, ragAreaForTopic } from "./rag/rag-area";
@@ -62,7 +63,26 @@ function collectionRoutes(area: RagArea): Routes {
     },
   ];
 }
+const harnessRoutes: Routes = [
+  {
+    path: HARNESS_PATH.slice(1),
+    loadComponent: () => import("./harness/harness.component").then(m => m.HarnessComponent),
+  },
+  {
+    path: "canvas-agent",
+    pathMatch: "full",
+    redirectTo: ({ queryParams, fragment }) => inject(Router).createUrlTree(
+      [HARNESS_PATH], { queryParams, fragment: fragment ?? undefined },
+    ),
+  },
+];
+
 export const routes: Routes = [
+  ...harnessRoutes,
+  {
+    path: "rag-agents",
+    loadComponent: () => import("./rag/rag-chat.component").then(m => m.RagChatComponent),
+  },
   ...RAG_AREAS.flatMap(collectionRoutes),
   {
     matcher: (segments) =>
@@ -75,12 +95,12 @@ export const routes: Routes = [
   },
   {
     path: "",
-    redirectTo: () => inject(NotesStore).homePath,
+    redirectTo: "/rag-agents",
     pathMatch: "full",
   },
   {
     path: "home",
-    redirectTo: "/projects-and-notes",
+    redirectTo: "/rag-agents",
     pathMatch: "full",
   },
   {

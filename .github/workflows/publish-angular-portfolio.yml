@@ -4,6 +4,8 @@ on:
     branches: [master]
     paths:
       - 'profile/**'
+      - 'canvas-agent/ui/**'
+      - 'rag-agents/ui/**'
       - '.github/workflows/publish-angular-portfolio.yml'
   workflow_dispatch:
 permissions:
@@ -30,6 +32,8 @@ jobs:
       - run: npm test
         working-directory: profile
       - run: npm run build
+        working-directory: profile
+      - run: node scripts/test-rag-page.mjs
         working-directory: profile
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
