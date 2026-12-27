@@ -16,7 +16,7 @@ const activities = new Set([
 // face right here. The route handles orientation, including stationary poses.
 export function frameURL(name, t, plan, character = "figure", still = false) {
   if (character === "robot" && name !== "custom") {
-    return "/canvas-agent/motions/" + (still ? "posters/" : "") + name + ".webp";
+    return "canvas-agent/motions/" + (still ? "posters/" : "") + name + ".webp";
   }
   const svg = character === "robot" ? profile(customPose(plan, t)) : figureSVG(name, t, plan);
   return URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
@@ -180,7 +180,7 @@ export function createPlayer(robot, preview, announce) {
         route?.cancel();
         session.loop = false;
         music.stop();
-        robot.src = "/canvas-agent/motions/still.webp";
+        robot.src = "canvas-agent/motions/still.webp";
         preview.syncRobot();
         announce("unavailable");
       }

@@ -13,7 +13,7 @@ export interface AssetContext {
 }
 export function projectPdfUrl(noteId: string, name: string): string {
   if (noteId === "distinguishing-catheters-from-their-echoes-in-ultrasound-images") {
-    return "https://gopalcb.github.io/deep-learning-and-image-processing/catheter-distinguishing";
+    return new URL("deep-learning-and-image-processing/catheter-distinguishing/", document.baseURI).href;
   }
   return noteAssetUrl(noteId, name);
 }

@@ -139,7 +139,7 @@ test("manages files on the same origin and reports static hosting fallback", asy
 });
 
 test("Pages uses the public endpoints without cookies", async t => {
-  globalThis.location = new URL("https://gopalcb.github.io/rag-agents/");
+  globalThis.location = new URL("https://gopalcb.github.io/tiny-harnesses-playground/rag-agents/");
   t.after(() => { delete globalThis.location; });
   const { api } = await import("../../canvas-agent/ui/api.js");
   assert.equal(api("chat"), "https://api.gopalcbala.me/api/chat");

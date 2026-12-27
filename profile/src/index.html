@@ -4,14 +4,14 @@
     <meta charset="utf-8" />
     <title>projects-monorepo</title>
     <base href="/" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-globe-v3.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-globe-v3.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
   </head>
   <body>
     <script>
       // GitHub Pages redirects directory entries to a trailing slash.
       // Normalize the client route before Angular matches it.
-      if (location.pathname.length > 1 && location.pathname.endsWith('/')) {
+      if (location.pathname !== new URL(document.baseURI).pathname && location.pathname.endsWith('/')) {
         history.replaceState(null, '', location.pathname.replace(/\/+$/, '') + location.search + location.hash);
       }
     </script>

@@ -1,7 +1,7 @@
 # Deployment
 
-Public URL: https://gopalcb.github.io/
-Source repository: https://github.com/gopalcb/gopalcb.github.io/tree/master/profile
+Public URL: https://gopalcb.github.io/tiny-harnesses-playground/
+Source repository: https://github.com/gopalcb/tiny-harnesses-playground/tree/master/profile
 Workflow: .github/workflows/publish-angular-portfolio.yml in that repository.
 
 Build the site with both sibling agent UI directories present. The deployable build is `dist/profile/browser`. Notes use a snapshot and the chat interfaces call the public API. Future note edits require a new export and deployment.

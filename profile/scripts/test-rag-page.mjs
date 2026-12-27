@@ -5,8 +5,9 @@ import { setTimeout as wait } from "node:timers/promises";
 import { JSDOM } from "jsdom";
 
 const build = new URL("../dist/profile/browser/", import.meta.url);
+const base = "/tiny-harnesses-playground/";
 const dom = new JSDOM(readFileSync(new URL("rag-agents/index.html", build), "utf8"), {
-  url: "http://localhost/",
+  url: "http://localhost" + base,
   runScripts: "outside-only",
   pretendToBeVisual: true,
 });
@@ -32,7 +33,7 @@ const markdown = [
 globalThis.fetch = async (url, options) => {
   const path = new URL(url, location.href).pathname;
   requests.push(path);
-  if (path === "/content/workspace.json") return new Response(readFileSync(new URL("content/workspace.json", build)));
+  if (path === base + "content/workspace.json") return new Response(readFileSync(new URL("content/workspace.json", build)));
   if (path === "/api/rag/session") return Response.json({ sessionId: "c".repeat(64) });
   if (path === "/api/rag/model/status") return Response.json({ status: modelStatus, model: "Qwen3.5-9B-4bit" });
   assert.equal(options.headers.get("X-RAG-Session"), "c".repeat(64));
@@ -81,7 +82,7 @@ try {
   const entry = document.querySelector("script[type=module]").getAttribute("src");
   await import(new URL(entry, build));
   for (let attempt = 0; attempt < 100 && !document.querySelector(".library li strong"); attempt++) await wait(20);
-  assert.equal(location.pathname, "/rag-agents");
+  assert.equal(location.pathname, base + "rag-agents");
   assert.equal(document.title, "RAG Agent Chat");
   assert.equal(document.querySelectorAll("nav[aria-label='Main navigation']").length, 1);
   assert.equal(document.querySelector("nav a[aria-current=page]")?.textContent.trim(), "rag-agent-chat");
@@ -95,7 +96,7 @@ try {
   assert.match(document.querySelector(".library li").textContent, /3 chunks · Semantic/);
   assert.equal(document.querySelector("input[type=file]").accept, ".pdf,.docx,.txt,.md");
   assert.equal(document.querySelector("textarea").maxLength, 4000);
-  assert.deepEqual(requests, ["/content/workspace.json", "/api/rag/session", "/api/rag/model/status", "/api/rag/documents"]);
+  assert.deepEqual(requests, [base + "content/workspace.json", "/api/rag/session", "/api/rag/model/status", "/api/rag/documents"]);
   const status = document.querySelector(".actions [role=status]");
   assert.equal(status.textContent, "Model server offline");
   assert.equal(document.querySelector("textarea").getAttribute("aria-describedby"), status.id);

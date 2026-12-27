@@ -4,19 +4,19 @@
 @font-face {
   font-family: "Source Sans 3";
   font-weight: 200 900;
-  src: url("/fonts/source-sans-3/SourceSans3.ttf");
+  src: url("../public/fonts/source-sans-3/SourceSans3.ttf");
 }
 @font-face {
   font-family: "Roboto Mono";
-  src: url("/fonts/roboto-mono/RobotoMono.ttf");
+  src: url("../public/fonts/roboto-mono/RobotoMono.ttf");
 }
 @font-face {
   font-family: Handlee;
-  src: url("/fonts/handlee/Handlee-Regular.ttf");
+  src: url("../public/fonts/handlee/Handlee-Regular.ttf");
 }
 @font-face {
   font-family: "Patrick Hand";
-  src: url("/fonts/patrick-hand/PatrickHand-Regular.ttf");
+  src: url("../public/fonts/patrick-hand/PatrickHand-Regular.ttf");
 }
 :root {
   --notes-table-font-size: 12px;
