@@ -11,7 +11,7 @@ function element(tag, className, text) {
 }
 
 async function ask(message, history, request, preview, memoryId, progress, details) {
-  const signal = AbortSignal.any([request, AbortSignal.timeout(255_000)]);
+  const signal = AbortSignal.any([request, AbortSignal.timeout(300_000)]);
   // Cloudflare Tunnel needs SSE to relay browser probes before the turn finishes.
   const url = api("chat");
   const accept = url.startsWith("https://") ? "text/event-stream" : "application/x-ndjson";
@@ -35,7 +35,7 @@ async function ask(message, history, request, preview, memoryId, progress, detai
     const lines = buffer.split("\n");
     buffer = lines.pop();
     for (const line of lines) {
-      if (!line.trim()) continue;
+      if (!line.trim() || line.startsWith(":")) continue;
       const event = parse(line);
       if (event.probe) {
         progress("Testing the draft on stage…");

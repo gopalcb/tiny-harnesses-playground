@@ -159,3 +159,19 @@ test("Pages uses the public endpoints without cookies", async t => {
     "https://api.gopalcbala.me/api/rag/documents",
   ]);
 });
+
+test("RAG ignores transport keepalives when measuring five minutes of model inactivity", async t => {
+  const setTimer = t.mock.method(globalThis, "setTimeout");
+  t.mock.method(globalThis, "fetch", async () => sse(new ReadableStream({
+    start(controller) {
+      for (const record of [": keepalive", 'data: {"token":"hi"}', ": keepalive", "data: [DONE]"]) {
+        controller.enqueue(new TextEncoder().encode(record + "\n\n"));
+      }
+      controller.close();
+    },
+  })));
+  await streamAnswer("hi", [], signal, () => {});
+  // Initial wait, one token, then DONE. Neither keepalive extends the timeout.
+  const delays = setTimer.mock.calls.map(call => call.arguments[1]).filter(ms => ms >= 100_000);
+  assert.deepEqual(delays, [300_000, 300_000, 300_000]);
+});

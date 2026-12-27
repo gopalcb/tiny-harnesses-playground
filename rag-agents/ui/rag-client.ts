@@ -113,6 +113,8 @@ export async function deleteDocument(id: string, signal: AbortSignal) {
   });
 }
 
+const MODEL_IDLE_MS = 300_000;
+
 // The POST endpoint sends SSE. HTTP chunks can split UTF-8 characters or
 // contain several events. Keep unfinished records until the next read.
 export async function streamAnswer(
@@ -120,7 +122,7 @@ export async function streamAnswer(
 ) {
   const idle = new AbortController();
   const timeout = () => idle.abort(new DOMException("Request timed out", "TimeoutError"));
-  let timer = setTimeout(timeout, 180_000);
+  let timer = setTimeout(timeout, MODEL_IDLE_MS);
   let reader: ReadableStreamDefaultReader<string> | undefined;
   try {
     const response = await request("/api/rag/chat", {
@@ -136,14 +138,15 @@ export async function streamAnswer(
     while (true) {
       const { done, value } = await reader.read();
       if (done) throw new Error("The connection closed before the answer was complete.");
-      clearTimeout(timer);
-      timer = setTimeout(timeout, 180_000);
       const records = (pending + value).split(/\r?\n\r?\n/);
       pending = records.pop()!;
       for (const record of records) {
         const data = record.split(/\r?\n/).filter(line => line.startsWith("data:"))
           .map(line => line.slice(5).trimStart()).join("\n");
         if (!data) continue;
+        // Transport keepalives must not extend the model's idle limit.
+        clearTimeout(timer);
+        timer = setTimeout(timeout, MODEL_IDLE_MS);
         if (data === "[DONE]") {
           if (!hasAnswer) throw new Error("The agent returned an empty answer.");
           return;
